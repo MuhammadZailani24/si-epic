@@ -1,129 +1,16 @@
 <?php
-// =========================================================================
-// REDIRECT PINTAR: STOK ICV WILAYAH KALIMANTAN SELATAN (SINKARKES)
-// Harus berada paling atas, sebelum ada output HTML apa pun.
-// Cara kerja: server membaca form filter di portal Sinkarkes, mencari
-// dropdown "Provinsi" yang berisi "Kalimantan Selatan", lalu membentuk URL
-// filter yang tepat (nama parameter + nilai aslinya) dan langsung redirect.
-// =========================================================================
-if (isset($_GET['aksi']) && $_GET['aksi'] === 'stok_icv') {
-    $base_url  = 'https://sinkarkes.kemkes.go.id/portal/rumah_sakit';
-    $fallback  = $base_url . '?search=Kalimantan+Selatan';
-    $cache_file = sys_get_temp_dir() . '/sinkarkes_kalsel_url.txt';
-    $cache_ttl  = 86400; // 24 jam
-
-    // 1) Pakai cache jika masih segar
-    if (is_file($cache_file) && (time() - filemtime($cache_file) < $cache_ttl)) {
-        $cached = trim((string) @file_get_contents($cache_file));
-        if (strpos($cached, 'https://sinkarkes.kemkes.go.id/') === 0) {
-            header('Location: ' . $cached, true, 302);
-            exit;
-        }
-    }
-
-    // 2) Ambil halaman portal
-    $html = '';
-    if (function_exists('curl_init')) {
-        foreach ([true, false] as $verify) {
-            $ch = curl_init($base_url);
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_CONNECTTIMEOUT => 6,
-                CURLOPT_TIMEOUT        => 12,
-                CURLOPT_SSL_VERIFYPEER => $verify,
-                CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
-                CURLOPT_USERAGENT      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-                CURLOPT_ENCODING       => '',
-            ]);
-            $res = curl_exec($ch);
-            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-            if ($res !== false && $code >= 200 && $code < 400 && $res !== '') {
-                $html = $res;
-                break;
-            }
-        }
-    } else {
-        $ctx = stream_context_create(['http' => ['timeout' => 12, 'header' => "User-Agent: Mozilla/5.0\r\n"]]);
-        $res = @file_get_contents($base_url, false, $ctx);
-        if ($res !== false) { $html = $res; }
-    }
-
-    // 3) Cari dropdown yang memuat opsi "Kalimantan Selatan"
-    $target = '';
-    if ($html !== '' && class_exists('DOMDocument')) {
-        libxml_use_internal_errors(true);
-        $dom = new DOMDocument();
-        $dom->loadHTML('<?xml encoding="UTF-8">' . $html);
-        libxml_clear_errors();
-
-        foreach ($dom->getElementsByTagName('select') as $select) {
-            $sel_name = $select->getAttribute('name');
-            if ($sel_name === '') { continue; }
-
-            $opt_value = null;
-            foreach ($select->getElementsByTagName('option') as $opt) {
-                if (strcasecmp(trim(preg_replace('/\s+/u', ' ', $opt->textContent)), 'Kalimantan Selatan') === 0) {
-                    $opt_value = $opt->hasAttribute('value') ? $opt->getAttribute('value') : trim($opt->textContent);
-                    break;
-                }
-            }
-            if ($opt_value === null) { continue; }
-
-            // Ambil form induk (untuk action & input tersembunyi)
-            $params = [];
-            $action = $base_url;
-            $form = $select->parentNode;
-            while ($form && !($form instanceof DOMElement && strtolower($form->tagName) === 'form')) {
-                $form = $form->parentNode;
-            }
-            if ($form instanceof DOMElement) {
-                $act = trim($form->getAttribute('action'));
-                if ($act !== '') {
-                    if (preg_match('#^https?://#i', $act)) {
-                        $action = $act;
-                    } elseif ($act[0] === '/') {
-                        $action = 'https://sinkarkes.kemkes.go.id' . $act;
-                    } else {
-                        $action = 'https://sinkarkes.kemkes.go.id/portal/' . ltrim($act, './');
-                    }
-                }
-                foreach ($form->getElementsByTagName('input') as $inp) {
-                    $n = $inp->getAttribute('name');
-                    if ($n !== '' && strtolower($inp->getAttribute('type')) === 'hidden') {
-                        $params[$n] = $inp->getAttribute('value');
-                    }
-                }
-            }
-            $params[$sel_name] = $opt_value;
-            $target = strtok($action, '?') . '?' . http_build_query($params);
-            break;
-        }
-    }
-
-    // 4) Simpan cache & redirect (jika gagal, pakai URL cadangan)
-    if ($target === '') {
-        $target = $fallback;
-    } else {
-        @file_put_contents($cache_file, $target);
-    }
-    header('Location: ' . $target, true, 302);
-    exit;
-}
-
 include 'includes/header_landing.php'; 
 include 'config/koneksi.php';
 
-// Ambil statistik awal untuk SSR (Server Side Rendering)
+// Ambil statistik awal untuk SSR (Server Side Rendering) - aman jika query gagal
 $q_all = mysqli_query($koneksi, "SELECT COUNT(*) as jml FROM fasyankes");
-$r_all = mysqli_fetch_assoc($q_all);
+$r_all = $q_all ? mysqli_fetch_assoc($q_all) : null;
 
 $q_akt = mysqli_query($koneksi, "SELECT COUNT(*) as jml FROM fasyankes WHERE status_aktif = 'aktif'");
-$r_akt = mysqli_fetch_assoc($q_akt);
+$r_akt = $q_akt ? mysqli_fetch_assoc($q_akt) : null;
 
-$total_reg = $r_all['jml'];
-$total_akt = $r_akt['jml'];
+$total_reg = (int) ($r_all['jml'] ?? 0);
+$total_akt = (int) ($r_akt['jml'] ?? 0);
 $total_non = $total_reg - $total_akt;
 ?>
 
@@ -179,16 +66,15 @@ $total_non = $total_reg - $total_akt;
     </div>
 
     <!-- ========================================================================= -->
-    <!-- CARD: TOMBOL CEK STOK ICV SINKARKES (LANGSUNG FILTER KALIMANTAN SELATAN) -->
+    <!-- CARD: STOK ICV / VAKSIN KALIMANTAN SELATAN (DATA LANGSUNG DARI SINKARKES) -->
     <!-- ========================================================================= -->
     <div style="background: #ffffff; border-radius: 12px; padding: 25px; margin-top: 30px; border-left: 6px solid var(--color-teal); box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px;">
         <div>
             <h3 style="margin: 0 0 5px 0; color: #1e293b; font-size: 18px;">Pantau Ketersediaan Stok ICV</h3>
-            <p style="margin: 0; color: #64748b; font-size: 14px;">Cek real-time ketersediaan buku ICV / e-ICV di wilayah Kalimantan Selatan melalui portal resmi Sinkarkes Kemenkes RI.</p>
+            <p style="margin: 0; color: #64748b; font-size: 14px;">Cek ketersediaan stok vaksin fasyankes di wilayah Kalimantan Selatan, bersumber dari portal resmi Sinkarkes Kemenkes RI.</p>
         </div>
-        <!-- Diarahkan lewat redirect pintar di bagian atas file ini, sehingga data Kalimantan Selatan langsung tampil -->
-        <a href="index.php?aksi=stok_icv" target="_blank" rel="noopener" style="background: var(--color-teal); color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: 0.2s; cursor: pointer;">
-            <i class="fas fa-external-link-alt"></i> Lihat Stok ICV Wilayah Kalsel
+        <a href="stok_icv.php" style="background: var(--color-teal); color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: 0.2s; cursor: pointer;">
+            <i class="fas fa-syringe"></i> Lihat Stok ICV Wilayah Kalsel
         </a>
     </div>
 
@@ -289,7 +175,7 @@ $total_non = $total_reg - $total_akt;
         <ul class="doc-list">
             <?php 
             $q_juknis = mysqli_query($koneksi, "SELECT * FROM dokumen_publik WHERE kategori = 'juknis_landing' ORDER BY created_at DESC");
-            if(mysqli_num_rows($q_juknis) > 0):
+            if($q_juknis && mysqli_num_rows($q_juknis) > 0):
                 $no = 1;
                 while($j = mysqli_fetch_assoc($q_juknis)):
             ?>
@@ -310,7 +196,10 @@ $total_non = $total_reg - $total_akt;
 <?php
 // Ambil data kontak secara real-time dari database
 $q_kontak_landing = mysqli_query($koneksi, "SELECT * FROM pengaturan_kontak WHERE id_kontak = 1");
-$kontak = mysqli_fetch_assoc($q_kontak_landing);
+$kontak = $q_kontak_landing ? mysqli_fetch_assoc($q_kontak_landing) : [];
+if (!is_array($kontak)) { $kontak = []; }
+$wa_1 = preg_replace('/\D+/', '', (string) ($kontak['whatsapp'] ?? ''));
+$wa_2 = preg_replace('/\D+/', '', (string) ($kontak['whatsapp_2'] ?? ''));
 ?>
 <div class="container" style="margin-top: 60px; margin-bottom: 60px; font-family: 'Figtree', sans-serif;">
     
@@ -331,11 +220,16 @@ $kontak = mysqli_fetch_assoc($q_kontak_landing);
         </div>
         <div style="width: 100%; height: 350px; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0;">
             <?php 
-                // Render iframe Google Maps dengan lebar 100% responsif
-                $iframe = $kontak['maps_embed'] ?? '';
-                $iframe = preg_replace('/width="\d+"/', 'width="100%"', $iframe);
-                $iframe = preg_replace('/height="\d+"/', 'height="100%"', $iframe);
-                echo $iframe; 
+                // Render iframe Google Maps (hanya sumber Google Maps yang diizinkan)
+                $iframe_raw = (string) ($kontak['maps_embed'] ?? '');
+                if (preg_match('/src=["\']([^"\']+)["\']/i', $iframe_raw, $mm)) {
+                    $src = html_entity_decode($mm[1], ENT_QUOTES, 'UTF-8');
+                } else {
+                    $src = trim(strip_tags($iframe_raw));
+                }
+                if (preg_match('#^https://(www\.google\.com/maps/|maps\.google\.com/)#i', $src)) {
+                    echo '<iframe src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" width="100%" height="100%" style="border:0;" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Lokasi BKK Kelas I Banjarmasin"></iframe>';
+                }
             ?>
         </div>
     </div>
@@ -381,11 +275,11 @@ $kontak = mysqli_fetch_assoc($q_kontak_landing);
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                     <div>
                         <div style="color: #d97706; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-bottom: 5px;"><?php echo htmlspecialchars($kontak['label_wa_1'] ?? 'Urusan Fasyankes'); ?></div>
-                        <div style="color: #1e293b; font-weight: 800; font-size: 18px;">+<?php echo htmlspecialchars($kontak['whatsapp'] ?? ''); ?></div>
+                        <div style="color: #1e293b; font-weight: 800; font-size: 18px;">+<?php echo htmlspecialchars($wa_1); ?></div>
                     </div>
                     <div style="font-size: 32px; color: #10b981;"><i class="fab fa-whatsapp"></i></div>
                 </div>
-                <a href="https://wa.me/<?php echo htmlspecialchars($kontak['whatsapp'] ?? ''); ?>" target="_blank" style="display: block; width: 100%; text-align: center; background: #10b981; color: #fff; padding: 12px; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 14px; transition: 0.2s;">Mulai Chat (WA 1)</a>
+                <a href="https://wa.me/<?php echo $wa_1; ?>" target="_blank" rel="noopener" style="display: block; width: 100%; text-align: center; background: #10b981; color: #fff; padding: 12px; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 14px; transition: 0.2s;">Mulai Chat (WA 1)</a>
             </div>
 
             <!-- WA 2 (Umum) -->
@@ -393,11 +287,11 @@ $kontak = mysqli_fetch_assoc($q_kontak_landing);
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                     <div>
                         <div style="color: #0d9488; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-bottom: 5px;"><?php echo htmlspecialchars($kontak['label_wa_2'] ?? 'Urusan Umum / Lainnya'); ?></div>
-                        <div style="color: #1e293b; font-weight: 800; font-size: 18px;">+<?php echo htmlspecialchars($kontak['whatsapp_2'] ?? ''); ?></div>
+                        <div style="color: #1e293b; font-weight: 800; font-size: 18px;">+<?php echo htmlspecialchars($wa_2); ?></div>
                     </div>
                     <div style="font-size: 32px; color: #0ea5e9;"><i class="fab fa-whatsapp"></i></div>
                 </div>
-                <a href="https://wa.me/<?php echo htmlspecialchars($kontak['whatsapp_2'] ?? ''); ?>" target="_blank" style="display: block; width: 100%; text-align: center; background: #0ea5e9; color: #fff; padding: 12px; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 14px; transition: 0.2s;">Mulai Chat (WA 2)</a>
+                <a href="https://wa.me/<?php echo $wa_2; ?>" target="_blank" rel="noopener" style="display: block; width: 100%; text-align: center; background: #0ea5e9; color: #fff; padding: 12px; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 14px; transition: 0.2s;">Mulai Chat (WA 2)</a>
             </div>
         </div>
 

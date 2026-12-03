@@ -1,6 +1,11 @@
 <?php 
 include 'config/koneksi.php';
 
+$wa_config_path = __DIR__ . '/config/wa_fonnte.php';
+if (file_exists($wa_config_path)) {
+    include_once $wa_config_path;
+}
+
 $pesan_sukses = false;
 $kode_tracking = "";
 
@@ -43,6 +48,30 @@ if (isset($_POST['kirim_pengajuan'])) {
     
     if (mysqli_query($koneksi, $query_insert)) {
         $pesan_sukses = true;
+
+        // Kirim notifikasi WA ke Grup Petugas (Fonnte)
+        $jam_wita     = date('d M Y, H:i') . ' WITA';
+        $wa_faskes    = trim($_POST['nama_faskes'] ?? '-');
+        $wa_pemohon   = trim($_POST['nama_pemohon'] ?? '-');
+        $wa_email     = trim($_POST['email'] ?? '-');
+        $wa_no_surat  = trim($_POST['nomor_surat'] ?? '-');
+        $wa_tgl_surat = trim($_POST['tanggal_surat'] ?? '-');
+        $wa_alamat    = trim($_POST['alamat_faskes'] ?? '-');
+
+        $pesan_wa = "*[PENGAJUAN IZIN BARU FASYANKES]*\n\n"
+                  . "Kode Tracking : *{$kode_tracking}*\n"
+                  . "Nama Fasyankes : *{$wa_faskes}*\n"
+                  . "Penanggung Jawab : {$wa_pemohon}\n"
+                  . "Email Kontak : {$wa_email}\n"
+                  . "Nomor Surat : {$wa_no_surat}\n"
+                  . "Tanggal Surat : {$wa_tgl_surat}\n"
+                  . "Alamat : {$wa_alamat}\n"
+                  . "Waktu Pengajuan : {$jam_wita}\n\n"
+                  . "Mohon petugas segera meninjau berkas permohonan melalui Dashboard Admin.";
+
+        if (function_exists('kirimNotifWAGrup')) {
+            kirimNotifWAGrup($pesan_wa);
+        }
     }
 }
 

@@ -10,20 +10,32 @@ if (!isset($_SESSION['id_user']) || $_SESSION['role'] !== 'fasyankes') {
 
 $id_user = intval($_SESSION['id_user']);
 
-// Ambil profil fasyankes + status akun secara real-time
+// Ambil profil fasyankes + status akun & alasan blokir secara real-time
 $q_profil = mysqli_query($koneksi, "SELECT f.*, k.nama_kabupaten, u.status_akun, u.alasan_blokir 
                                     FROM fasyankes f 
-                                    JOIN kabupaten_kota k ON f.id_kabupaten = k.id_kabupaten 
+                                    LEFT JOIN kabupaten_kota k ON f.id_kabupaten = k.id_kabupaten 
                                     JOIN users u ON f.id_user = u.id_user 
                                     WHERE f.id_user = '$id_user' LIMIT 1");
-$faskes = mysqli_fetch_assoc($q_profil);
+$faskes = ($q_profil && mysqli_num_rows($q_profil) > 0) ? mysqli_fetch_assoc($q_profil) : [];
 
-$status_akun = $faskes['status_akun'] ?? 'aktif';
-$tgl_izin    = $faskes['masa_berlaku_izin'] ?? '';
-$hari_ini    = date('Y-m-d');
+$status_akun   = $faskes['status_akun'] ?? 'aktif';
+$alasan_blokir = trim($faskes['alasan_blokir'] ?? '');
+$tgl_izin      = $faskes['masa_berlaku_izin'] ?? '';
+$hari_ini      = date('Y-m-d');
 
 // Cek apakah masa berlaku izin sudah lewat / habis
 $izin_habis = (!empty($tgl_izin) && $tgl_izin !== '0000-00-00' && $tgl_izin < $hari_ini);
+
+// Format tanggal Indonesia untuk tampilan pemberitahuan
+$bulan_indo = [
+    1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+$tgl_izin_teks = '';
+if (!empty($tgl_izin) && $tgl_izin !== '0000-00-00') {
+    $ts_izin = strtotime($tgl_izin);
+    $tgl_izin_teks = date('d', $ts_izin) . ' ' . $bulan_indo[(int)date('m', $ts_izin)] . ' ' . date('Y', $ts_izin);
+}
 
 // Sinkronkan status_aktif menjadi nonaktif jika izin habis
 if ($izin_habis && isset($faskes['status_aktif']) && $faskes['status_aktif'] === 'aktif') {
@@ -36,8 +48,9 @@ if ($izin_habis && isset($faskes['status_aktif']) && $faskes['status_aktif'] ===
 $_SESSION['status_akun'] = $status_akun;
 $_SESSION['izin_habis']  = $izin_habis;
 
-// Kondisi pembatasan menu (sama persis antara akun dibekukan dan akun izin habis)
-$akun_terbatas = ($status_akun === 'dibekukan' || $izin_habis);
+// Kondisi pembatasan menu (berlaku jika akun dibekukan atau masa berlaku izin habis)
+$akun_dibekukan = ($status_akun === 'dibekukan');
+$akun_terbatas  = ($akun_dibekukan || $izin_habis);
 
 // Tentukan menu aktif: jika dibekukan atau izin habis, paksa buka menu 'permohonan'
 $menu = isset($_GET['menu']) ? $_GET['menu'] : ($akun_terbatas ? 'permohonan' : 'beranda');
@@ -52,380 +65,315 @@ if ($akun_terbatas) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portal Fasyankes | SI-EPIC BKK Banjarmasin</title>
     <link rel="icon" type="image/webp" href="../assets/img/logo_si-epic.webp">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="../assets/css/style_fasyankes.css?v=<?php echo time(); ?>">
+    <script>
+        // Terapkan tema tersimpan sebelum halaman dirender agar tidak berkedip
+        (function() {
+            var savedTheme = localStorage.getItem('siepic_theme') || localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
     <style>
-        :root {
-            --color-teal: #0d9488;
-            --color-cyan: #0ea5e9;
-            --color-orange: #f59e0b;
-            --color-lime: #84cc16;
-            --color-red: #ef4444;
-            --text-dark: #1e293b;
-            --text-light: #64748b;
-            --text-muted: #64748b;
-            --bg-body: #f4f7fe;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: 'Figtree', sans-serif;
-            background-color: var(--bg-body);
-            color: var(--text-dark);
-            display: flex;
-            min-height: 100vh;
-            padding: 20px;
-            gap: 24px;
-        }
-
-        /* SIDEBAR */
-        .sidebar {
-            width: 260px;
-            min-width: 260px;
-            background: #ffffff;
-            border-radius: 18px;
-            padding: 26px 18px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.03);
-            display: flex;
-            flex-direction: column;
-            height: calc(100vh - 40px);
-            position: sticky;
-            top: 20px;
-            overflow-y: auto;
-        }
-        .sidebar-brand {
-            text-align: center;
-            padding-bottom: 22px;
-            border-bottom: 1px solid #f1f5f9;
-            margin-bottom: 18px;
-        }
-        .sidebar-brand h1 {
-            font-size: 24px;
-            font-weight: 800;
-            background: linear-gradient(135deg, #6366f1, #ec4899);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: 0.5px;
-        }
-        .sidebar-brand span {
+        .sidebar-subtitle {
             display: block;
             font-size: 12px;
-            color: #94a3b8;
+            color: var(--text-muted);
             margin-top: 4px;
-            font-weight: 500;
-        }
-        .menu-section-title {
-            font-size: 10.5px;
-            font-weight: 800;
-            color: #94a3b8;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            margin: 18px 0 8px 12px;
-        }
-        .nav-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 11px 14px;
-            border-radius: 12px;
-            text-decoration: none;
-            color: #475569;
-            font-size: 13.5px;
             font-weight: 600;
-            margin-bottom: 4px;
-            transition: all 0.2s ease;
         }
-        .nav-item-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-        .nav-icon {
-            width: 30px;
-            height: 30px;
-            border-radius: 8px;
-            background: #f8fafc;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 14px;
-            color: #6366f1;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
-        }
-        .nav-item:hover:not(.is-locked) {
-            background: #f8fafc;
-            color: #4f46e5;
-        }
-        .nav-item.active {
-            background: #eef2ff;
-            color: #4f46e5;
-            font-weight: 700;
-        }
-        .nav-item.active .nav-icon {
-            background: #4f46e5;
-            color: #ffffff;
-        }
-        .nav-item.is-locked {
+        .sidebar-menu li a.is-locked {
             opacity: 0.45;
             pointer-events: none;
             cursor: not-allowed;
             user-select: none;
         }
-
-        /* MAIN CONTENT */
-        .main-wrapper {
-            flex: 1;
+        .sidebar-menu li a .lock-icon {
+            margin-left: auto;
+            font-size: 11px;
+            opacity: 0.8;
+        }
+        .topbar-left {
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            gap: 12px;
             min-width: 0;
         }
-        .topbar {
-            background: #ffffff;
-            border-radius: 16px;
-            padding: 16px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.03);
-            margin-bottom: 24px;
-        }
-        .topbar-info {
+        .topbar-right {
             display: flex;
             align-items: center;
-            gap: 14px;
-        }
-        .avatar-circle {
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #a855f7, #ec4899);
+            gap: 10px;
             flex-shrink: 0;
         }
-        .faskes-title {
-            font-size: 14.5px;
+        .user-info::before {
+            flex-shrink: 0;
+        }
+        .user-meta {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.35;
+        }
+        .user-meta-name {
+            font-size: 14px;
             font-weight: 700;
-            color: #1e293b;
+            color: var(--text-main);
         }
-        .faskes-title span {
+        .user-meta-name span {
             font-weight: 500;
-            color: #64748b;
+            color: var(--text-muted);
         }
-        .izin-status {
+        .user-meta-izin {
             font-size: 12px;
             font-weight: 600;
-            margin-top: 3px;
-        }
-        .btn-logout {
-            background: #fff1f2;
-            color: #e11d48;
-            border: 1px solid #fecdd3;
-            padding: 9px 18px;
-            border-radius: 10px;
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 700;
-            transition: 0.2s;
-        }
-        .btn-logout:hover {
-            background: #ffe4e6;
+            margin-top: 2px;
         }
 
-        /* SHARED UI CLASSES UNTUK MENU CHILD */
-        .card-box {
-            background: #ffffff;
+        /* BANNER PEMBERITAHUAN MERAH (AKUN DIBEKUKAN / IZIN HABIS) */
+        .alert-merah-faskes {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 6px solid #dc2626;
+            color: #7f1d1d;
+            padding: 18px 22px;
             border-radius: 14px;
-            padding: 24px;
-            margin-bottom: 24px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+            margin-bottom: 22px;
+            box-shadow: 0 6px 20px rgba(220, 38, 38, 0.08);
         }
-        .card-box h2 { font-size: 20px; color: #1e293b; margin-bottom: 6px; }
-        .card-box h3 { font-size: 17px; color: #1e293b; margin-bottom: 10px; }
-        .card-box p { font-size: 14px; color: #64748b; line-height: 1.5; }
-        .grid-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 20px;
+        [data-theme="dark"] .alert-merah-faskes {
+            background: rgba(220, 38, 38, 0.14);
+            border-color: rgba(248, 113, 113, 0.35);
+            border-left-color: #ef4444;
+            color: #fecaca;
         }
-        .sub-card {
-            background: #ffffff;
-            border-radius: 14px;
-            padding: 22px;
-            border-top: 4px solid var(--color-teal);
-            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-        }
-        .sub-card h4 { font-size: 16px; color: #1e293b; margin-bottom: 8px; }
-        .sub-card p { font-size: 13.5px; color: #64748b; line-height: 1.5; }
-        .btn-action {
-            display: inline-block;
-            padding: 10px 16px;
-            border-radius: 8px;
+        .alert-merah-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: #dc2626;
             color: #ffffff;
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 700;
-            border: none;
-            cursor: pointer;
-            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 19px;
+            flex-shrink: 0;
+            margin-top: 2px;
         }
-        .btn-action:hover { opacity: 0.9; }
-        .form-group-admin { margin-bottom: 15px; }
-        .form-group-admin label {
-            display: block;
-            font-size: 13px;
-            font-weight: 700;
-            color: #334155;
-            margin-bottom: 6px;
+        .alert-merah-body {
+            flex: 1;
+            min-width: 0;
         }
-        .form-group-admin input,
-        .form-group-admin select,
-        .form-group-admin textarea {
-            width: 100%;
-            padding: 10px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
+        .alert-merah-title {
+            margin: 0 0 6px 0;
+            font-size: 16px;
+            font-weight: 800;
+            color: #b91c1c;
+            letter-spacing: 0.2px;
+        }
+        [data-theme="dark"] .alert-merah-title {
+            color: #fca5a5;
+        }
+        .alert-merah-desc {
+            margin: 0;
             font-size: 14px;
-            font-family: inherit;
-        }
-        .btn-submit-admin {
-            padding: 12px 20px;
-            border: none;
-            border-radius: 8px;
-            color: #ffffff;
-            font-weight: 700;
-            font-size: 14px;
-            cursor: pointer;
-        }
-        .alert-success {
-            background: #dcfce7;
-            color: #166534;
-            border: 1px solid #86efac;
-            padding: 14px 18px;
-            border-radius: 10px;
-            margin-bottom: 20px;
-            font-size: 14px;
-            font-weight: 600;
-        }
-        .alert-error {
-            background: #fee2e2;
+            line-height: 1.6;
             color: #991b1b;
-            border: 1px solid #fca5a5;
-            padding: 14px 18px;
-            border-radius: 10px;
-            margin-bottom: 20px;
-            font-size: 14px;
-            font-weight: 600;
         }
-
-        @media (max-width: 900px) {
-            body { flex-direction: column; }
-            .sidebar { width: 100%; height: auto; position: static; }
+        [data-theme="dark"] .alert-merah-desc {
+            color: #fee2e2;
+        }
+        .alert-alasan-box {
+            margin-top: 10px;
+            padding: 11px 14px;
+            background: rgba(220, 38, 38, 0.08);
+            border: 1px dashed rgba(220, 38, 38, 0.35);
+            border-radius: 8px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #7f1d1d;
+        }
+        [data-theme="dark"] .alert-alasan-box {
+            background: rgba(15, 23, 42, 0.45);
+            border-color: rgba(248, 113, 113, 0.4);
+            color: #fecaca;
+        }
+        @media (max-width: 600px) {
+            .alert-merah-faskes {
+                flex-direction: column;
+                gap: 12px;
+                padding: 16px;
+            }
         }
     </style>
 </head>
 <body>
 
+<div class="dashboard-container">
+    <!-- OVERLAY MOBILE -->
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
     <!-- SIDEBAR NAVIGASI -->
-    <aside class="sidebar">
-        <div class="sidebar-brand">
-            <h1>SI-EPIC</h1>
-            <span>Portal Fasyankes</span>
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-logo">
+            <h2>SI-<span>EPIC</span></h2>
+            <span class="sidebar-subtitle">Portal Fasyankes</span>
         </div>
 
-        <a href="index.php?menu=beranda" class="nav-item <?php echo ($menu == 'beranda') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-home"></i></span>
-                <span>Beranda & Berita</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+        <ul class="sidebar-menu">
+            <li>
+                <a href="index.php?menu=beranda" class="<?php echo ($menu == 'beranda') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-home"></i></span>
+                    <span>Beranda & Berita</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <div class="menu-section-title">LAPORAN & PENGAJUAN</div>
+            <li class="menu-label">LAPORAN & PENGAJUAN</li>
 
-        <a href="index.php?menu=laporan" class="nav-item <?php echo ($menu == 'laporan') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-chart-bar"></i></span>
-                <span>Laporan Bulanan</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=laporan" class="<?php echo ($menu == 'laporan') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-chart-bar"></i></span>
+                    <span>Laporan Bulanan</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <!-- MENU PERMOHONAN & UPDATE SELALU TERBUKA (TERMASUK SAAT DIBEKUKAN ATAU IZIN HABIS) -->
-        <a href="index.php?menu=permohonan" class="nav-item <?php echo ($menu == 'permohonan') ? 'active' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-edit"></i></span>
-                <span>Permohonan & Update</span>
-            </div>
-        </a>
+            <!-- MENU PERMOHONAN & UPDATE SELALU TERBUKA (TERMASUK SAAT DIBEKUKAN ATAU IZIN HABIS) -->
+            <li>
+                <a href="index.php?menu=permohonan" class="<?php echo ($menu == 'permohonan') ? 'active' : ''; ?>">
+                    <span class="icon"><i class="fas fa-edit"></i></span>
+                    <span>Permohonan & Update</span>
+                </a>
+            </li>
 
-        <div class="menu-section-title">PUSAT INFORMASI</div>
+            <li class="menu-label">PUSAT INFORMASI</li>
 
-        <a href="index.php?menu=juknis" class="nav-item <?php echo ($menu == 'juknis') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-book-open"></i></span>
-                <span>Petunjuk Teknis</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=juknis" class="<?php echo ($menu == 'juknis') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-book-open"></i></span>
+                    <span>Petunjuk Teknis</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <a href="index.php?menu=format_dokumen" class="nav-item <?php echo ($menu == 'format_dokumen') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-file-alt"></i></span>
-                <span>Format Dokumen</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=format_dokumen" class="<?php echo ($menu == 'format_dokumen') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-file-alt"></i></span>
+                    <span>Format Dokumen</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <a href="index.php?menu=peraturan" class="nav-item <?php echo ($menu == 'peraturan') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-balance-scale"></i></span>
-                <span>Peraturan & Hukum</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=peraturan" class="<?php echo ($menu == 'peraturan') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-balance-scale"></i></span>
+                    <span>Peraturan & Hukum</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <a href="index.php?menu=faq" class="nav-item <?php echo ($menu == 'faq') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-question-circle"></i></span>
-                <span>Helpdesk & FAQ</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=helpdesk" class="<?php echo ($menu == 'helpdesk' || $menu == 'faq') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-question-circle"></i></span>
+                    <span>Helpdesk & FAQ</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
 
-        <a href="index.php?menu=kontak" class="nav-item <?php echo ($menu == 'kontak') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
-            <div class="nav-item-left">
-                <span class="nav-icon"><i class="fas fa-phone-alt"></i></span>
-                <span>Hubungi Kami</span>
-            </div>
-            <?php if ($akun_terbatas): ?><i class="fas fa-lock" style="font-size: 11px;"></i><?php endif; ?>
-        </a>
+            <li>
+                <a href="index.php?menu=kontak" class="<?php echo ($menu == 'kontak') ? 'active' : ''; ?> <?php echo $akun_terbatas ? 'is-locked' : ''; ?>">
+                    <span class="icon"><i class="fas fa-phone-alt"></i></span>
+                    <span>Hubungi Kami</span>
+                    <?php if ($akun_terbatas): ?><i class="fas fa-lock lock-icon"></i><?php endif; ?>
+                </a>
+            </li>
+        </ul>
     </aside>
 
     <!-- KONTEN UTAMA -->
     <div class="main-wrapper">
         <header class="topbar">
-            <div class="topbar-info">
-                <div class="avatar-circle"></div>
-                <div>
-                    <div class="faskes-title">
-                        Fasyankes: <?php echo htmlspecialchars($faskes['nama_fasyankes'] ?? '-'); ?> 
-                        <span>(<?php echo htmlspecialchars($faskes['nama_kabupaten'] ?? '-'); ?>)</span>
+            <div class="topbar-left">
+                <button type="button" class="menu-toggle" id="menuToggle" aria-label="Buka Navigasi">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+                <div class="user-info">
+                    <div class="user-meta">
+                        <div class="user-meta-name">
+                            Fasyankes: <?php echo htmlspecialchars($faskes['nama_fasyankes'] ?? '-'); ?>
+                            <span>(<?php echo htmlspecialchars($faskes['nama_kabupaten'] ?? '-'); ?>)</span>
+                        </div>
+                        <?php if ($akun_dibekukan): ?>
+                            <div class="user-meta-izin" style="color: #dc2626;">&bull; Status Akun: DIBEKUKAN / DINONAKTIFKAN ADMIN</div>
+                        <?php elseif (empty($tgl_izin) || $tgl_izin === '0000-00-00'): ?>
+                            <div class="user-meta-izin" style="color: var(--color-orange);">&bull; Data Tanggal Izin Tidak Ditemukan</div>
+                        <?php elseif ($izin_habis): ?>
+                            <div class="user-meta-izin" style="color: #dc2626;">&bull; Masa Berlaku Izin Habis (Berakhir: <?php echo $tgl_izin_teks; ?>)</div>
+                        <?php else: ?>
+                            <div class="user-meta-izin" style="color: var(--mint-strong);">&bull; Masa Berlaku Izin s/d <?php echo $tgl_izin_teks; ?></div>
+                        <?php endif; ?>
                     </div>
-                    <?php if (empty($tgl_izin) || $tgl_izin === '0000-00-00'): ?>
-                        <div class="izin-status" style="color: #f59e0b;">&bull; Data Tanggal Izin Tidak Ditemukan</div>
-                    <?php elseif ($izin_habis): ?>
-                        <div class="izin-status" style="color: #dc2626;">&bull; Masa Berlaku Izin Habis (Berakhir: <?php echo date('d M Y', strtotime($tgl_izin)); ?>)</div>
-                    <?php else: ?>
-                        <div class="izin-status" style="color: #16a34a;">&bull; Masa Berlaku Izin s/d <?php echo date('d M Y', strtotime($tgl_izin)); ?></div>
-                    <?php endif; ?>
                 </div>
             </div>
-            <a href="../auth/logout.php" class="btn-logout">Keluar Sistem</a>
+
+            <div class="topbar-right">
+                <button type="button" class="theme-toggle" id="themeToggle" title="Ganti Tema Terang / Gelap" aria-label="Ganti Tema">
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <a href="../auth/logout.php" class="btn-logout">Keluar Sistem</a>
+            </div>
         </header>
 
-        <main>
+        <main class="content-body">
+            <?php if ($akun_dibekukan): ?>
+                <div class="alert-merah-faskes" role="alert">
+                    <div class="alert-merah-icon">
+                        <i class="fas fa-ban"></i>
+                    </div>
+                    <div class="alert-merah-body">
+                        <h3 class="alert-merah-title">PERINGATAN: AKUN ANDA SEDANG DIBEKUKAN / DINONAKTIFKAN</h3>
+                        <p class="alert-merah-desc">
+                            Akses ke menu pelaporan dan informasi lainnya sementara dikunci oleh Admin BKK Kelas I Banjarmasin. Anda hanya dapat mengakses menu <strong>Permohonan &amp; Update</strong> di bawah ini untuk melengkapi data atau mengajukan tindak lanjut.
+                        </p>
+                        <div class="alert-alasan-box">
+                            <strong>Alasan Penonaktifan dari Admin:</strong><br>
+                            <?php echo !empty($alasan_blokir) ? nl2br(htmlspecialchars($alasan_blokir)) : 'Tidak ada keterangan tambahan dari Admin.'; ?>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($izin_habis): ?>
+                <div class="alert-merah-faskes" role="alert">
+                    <div class="alert-merah-icon">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <div class="alert-merah-body">
+                        <h3 class="alert-merah-title">PERINGATAN: MASA BERLAKU IZIN OPERASIONAL ANDA TELAH HABIS</h3>
+                        <p class="alert-merah-desc">
+                            Masa berlaku izin operasional Fasyankes Anda telah berakhir pada tanggal <strong><?php echo $tgl_izin_teks; ?></strong>. Seluruh fitur pelaporan dikunci sementara hingga izin diperpanjang. Silakan segera ajukan pembaruan melalui kartu <strong>1. Permohonan Perpanjangan Masa Aktif</strong> pada menu <strong>Permohonan &amp; Update</strong> di bawah ini.
+                        </p>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <?php
             $file_map = [
                 'beranda'        => 'menu_beranda.php',
@@ -434,7 +382,8 @@ if ($akun_terbatas) {
                 'juknis'         => 'menu_juknis.php',
                 'format_dokumen' => 'menu_format_dokumen.php',
                 'peraturan'      => 'menu_peraturan.php',
-                'faq'            => 'menu_faq.php',
+                'helpdesk'       => 'menu_helpdesk.php',
+                'faq'            => 'menu_helpdesk.php',
                 'kontak'         => 'menu_kontak.php',
             ];
 
@@ -447,6 +396,43 @@ if ($akun_terbatas) {
             ?>
         </main>
     </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Toggle Tema Terang / Gelap
+    var themeBtn = document.getElementById('themeToggle');
+    if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+            var root = document.documentElement;
+            root.classList.add('theme-switching');
+            var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            var next = current === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-theme', next);
+            localStorage.setItem('siepic_theme', next);
+            localStorage.setItem('theme', next);
+            setTimeout(function () {
+                root.classList.remove('theme-switching');
+            }, 420);
+        });
+    }
+
+    // Toggle Sidebar Mobile
+    var menuToggle = document.getElementById('menuToggle');
+    var sidebarOverlay = document.getElementById('sidebarOverlay');
+    function closeSidebar() {
+        document.body.classList.remove('sidebar-open');
+    }
+    if (menuToggle) {
+        menuToggle.addEventListener('click', function () {
+            document.body.classList.toggle('sidebar-open');
+        });
+    }
+    if (sidebarOverlay) {
+        sidebarOverlay.addEventListener('click', closeSidebar);
+    }
+});
+</script>
 
 </body>
 </html>

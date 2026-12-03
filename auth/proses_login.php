@@ -2,11 +2,28 @@
 session_start();
 include __DIR__ . '/../config/koneksi.php';
 
-$username = mysqli_real_escape_string($koneksi, $_POST['username']);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header("Location: login.php");
+    exit;
+}
+
+// =========================================================================
+// VALIDASI CAPTCHA BAHASA BANJAR (SEKALI PAKAI)
+// =========================================================================
+$captcha_input   = isset($_POST['captcha']) ? trim($_POST['captcha']) : '';
+$captcha_session = isset($_SESSION['captcha_banjar']) ? trim($_SESSION['captcha_banjar']) : '';
+unset($_SESSION['captcha_banjar']);
+
+if ($captcha_input === '' || $captcha_session === '' || strcasecmp($captcha_input, $captcha_session) !== 0) {
+    header("Location: login.php?pesan=captcha_salah");
+    exit;
+}
+
+$username = mysqli_real_escape_string($koneksi, trim($_POST['username']));
 $password = $_POST['password'];
 
-$query = mysqli_query($koneksi, "SELECT * FROM users WHERE username = '$username'");
-if (mysqli_num_rows($query) > 0) {
+$query = mysqli_query($koneksi, "SELECT * FROM users WHERE username = '$username' LIMIT 1");
+if ($query && mysqli_num_rows($query) > 0) {
     $user = mysqli_fetch_assoc($query);
     
     // CEK PASSWORD
@@ -14,9 +31,9 @@ if (mysqli_num_rows($query) > 0) {
         
         $status_akun = isset($user['status_akun']) ? $user['status_akun'] : 'aktif';
 
-        // BLOKIR LOGIN HANYA UNTUK ADMIN JIKA DIBEKUKAN
+        // BLOKIR LOGIN UNTUK INTERNAL BKK (SUPER ADMIN, ADMIN, ARSIPARIS) JIKA DIBEKUKAN
         // Akun Fasyankes yang dibekukan ATAU izinnya habis TETAP BISA MASUK (agar bisa akses menu Permohonan)
-        if (($user['role'] == 'super_admin' || $user['role'] == 'admin') && $status_akun == 'dibekukan') {
+        if (in_array($user['role'], ['super_admin', 'admin', 'arsiparis']) && $status_akun == 'dibekukan') {
             $alasan = (isset($user['alasan_blokir']) && !empty($user['alasan_blokir'])) ? $user['alasan_blokir'] : 'Melanggar ketentuan sistem.';
             $alasan_url = urlencode($alasan);
             header("Location: login.php?pesan=dibekukan&alasan=$alasan_url");
@@ -49,7 +66,7 @@ if (mysqli_num_rows($query) > 0) {
         $_SESSION['izin_habis']  = $izin_habis;
 
         // Redirect sesuai hak akses
-        if ($user['role'] == 'super_admin' || $user['role'] == 'admin') {
+        if (in_array($user['role'], ['super_admin', 'admin', 'arsiparis'])) {
             header("Location: ../dashboard_admin/index.php");
         } else {
             header("Location: ../dashboard_fasyankes/index.php");

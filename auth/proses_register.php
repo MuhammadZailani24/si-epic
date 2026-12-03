@@ -1,5 +1,6 @@
 <?php
 include __DIR__ . '/../config/koneksi.php';
+include_once __DIR__ . '/../config/wa_fonnte.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Input dari form
@@ -46,6 +47,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     mysqli_stmt_close($stmt_cek_izin);
 
+    // Ambil nama Kabupaten/Kota untuk informasi di notifikasi WA Petugas
+    $nama_kabupaten = '-';
+    $stmt_kab = mysqli_prepare($koneksi, "SELECT nama_kabupaten FROM kabupaten_kota WHERE id_kabupaten = ? LIMIT 1");
+    if ($stmt_kab) {
+        mysqli_stmt_bind_param($stmt_kab, "i", $id_kabupaten);
+        mysqli_stmt_execute($stmt_kab);
+        $res_kab = mysqli_stmt_get_result($stmt_kab);
+        if ($res_kab && mysqli_num_rows($res_kab) > 0) {
+            $row_kab = mysqli_fetch_assoc($res_kab);
+            $nama_kabupaten = $row_kab['nama_kabupaten'];
+        }
+        mysqli_stmt_close($stmt_kab);
+    }
+
     // =========================================================================
     // CEK USERNAME GANDA
     // =========================================================================
@@ -80,6 +95,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($stmt_faskes);
 
         mysqli_commit($koneksi);
+
+        // =====================================================================
+        // KIRIM NOTIFIKASI WA KE GRUP PETUGAS (FONNTE ANTI-SPAM)
+        // =====================================================================
+        $jam_wita = date('d M Y, H:i') . ' WITA';
+        $email_tampil = !empty($email_fasyankes) ? $email_fasyankes : '-';
+
+        $pesan_wa = "*[PERMINTAAN DAFTAR AKUN BARU]*\n\n"
+                  . "Nama Fasyankes : *{$nama_fasyankes}*\n"
+                  . "Kabupaten/Kota : {$nama_kabupaten}\n"
+                  . "Nama Pimpinan : {$nama_pimpinan}\n"
+                  . "No. Surat Izin : {$no_surat_izin}\n"
+                  . "Username : {$username}\n"
+                  . "Email Gmail : {$email_tampil}\n"
+                  . "Waktu Daftar : {$jam_wita}\n\n"
+                  . "Mohon petugas segera melakukan verifikasi & aktivasi akun melalui Dashboard Admin.";
+
+        if (function_exists('kirimNotifWAGrup')) {
+            kirimNotifWAGrup($pesan_wa);
+        }
+
         header("Location: login.php?pesan=registrasi_berhasil");
         exit;
 
