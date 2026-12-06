@@ -417,7 +417,7 @@ if (!empty($cols_izin)) {
             } elseif (in_array($st_raw, ['ditolak', 'tolak'])) {
                 $ket_st = "Pengajuan Izin Baru Ditolak — No. Surat: {$no_srt}";
             } else {
-                $ket_st = "Mengajukan Permohonan Izin Baru (Menunggu Verifikasi Admin) — No. Surat: {$no_srt}";
+                $ket_st = epic_status_izin($st_raw) . " — No. Surat: {$no_srt}";
             }
 
             $tgl_k = !empty($w_raw) ? date('Y-m-d H:i', strtotime($w_raw)) : '';

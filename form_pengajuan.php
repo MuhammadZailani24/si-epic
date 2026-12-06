@@ -9,46 +9,41 @@ if (file_exists($wa_config_path)) {
 $pesan_sukses = false;
 $kode_tracking = "";
 
+$pesan_error = '';
+$email_terkirim = false;
 // PROSES PENYIMPANAN PENGAJUAN IZIN
 if (isset($_POST['kirim_pengajuan'])) {
-    // Generate Kode Tracking Unik
-    $kode_tracking = "IZIN-" . date('Ymd') . "-" . strtoupper(substr(uniqid(), -4));
-    
-    // Ambil Data Teks
-    $email = mysqli_real_escape_string($koneksi, $_POST['email']);
-    $nama_pemohon = mysqli_real_escape_string($koneksi, $_POST['nama_pemohon']); // Tambahan wajib untuk Admin
-    $nama_faskes = mysqli_real_escape_string($koneksi, $_POST['nama_faskes']);
-    $tanggal_surat = mysqli_real_escape_string($koneksi, $_POST['tanggal_surat']);
-    $nomor_surat = mysqli_real_escape_string($koneksi, $_POST['nomor_surat']);
-    $alamat_faskes = mysqli_real_escape_string($koneksi, $_POST['alamat_faskes']);
-    
-    // Siapkan folder upload
-    $target_dir = __DIR__ . '/uploads/';
-    if (!is_dir($target_dir)) { mkdir($target_dir, 0777, true); }
-
-    // Proses Upload Surat Permohonan
-    $file_surat = "";
-    if (isset($_FILES['surat_permohonan']['name']) && $_FILES['surat_permohonan']['name'] != '') {
-        $file_surat = time() . '_surat_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $_FILES['surat_permohonan']['name']);
-        move_uploaded_file($_FILES['surat_permohonan']['tmp_name'], $target_dir . $file_surat);
+    $file_surat = $file_lampiran = null;
+    $target_dir = __DIR__ . '/uploads';
+    $transaksi = false;
+    try {
+        $email=trim($_POST['email']??'');
+        $nama_pemohon=trim($_POST['nama_pemohon']??'');
+        $nama_faskes=trim($_POST['nama_faskes']??'');
+        $tanggal_surat=$_POST['tanggal_surat']??'';
+        $nomor_surat=trim($_POST['nomor_surat']??'');
+        $alamat_faskes=trim($_POST['alamat_faskes']??'');
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>254) throw new RuntimeException('Alamat email tidak valid.');
+        if ($nama_pemohon===''||$nama_faskes===''||$nomor_surat===''||$alamat_faskes===''||!epic_tanggal_valid($tanggal_surat)||mb_strlen($nama_pemohon)>150||mb_strlen($nama_faskes)>150||mb_strlen($nomor_surat)>100) throw new RuntimeException('Lengkapi data pemohon dengan benar.');
+        $file_surat=epic_upload($_FILES['surat_permohonan']??null,['pdf'],$target_dir);
+        $file_lampiran=epic_upload($_FILES['lampiran_tambahan']??null,['pdf','zip','rar'],$target_dir);
+        $kode_tracking="IZIN-".date('Ymd')."-".strtoupper(bin2hex(random_bytes(10)));
+        mysqli_begin_transaction($koneksi); $transaksi=true;
+        $stmt=mysqli_prepare($koneksi,"INSERT INTO pengajuan_izin_baru (kode_tracking,nama_pemohon,nama_instansi,kontak,tanggal_surat,nomor_surat,alamat_faskes,file_persyaratan,lampiran_tambahan,status_pengajuan) VALUES (?,?,?,?,?,?,?,?,?,'diproses')");
+        mysqli_stmt_bind_param($stmt,'sssssssss',$kode_tracking,$nama_pemohon,$nama_faskes,$email,$tanggal_surat,$nomor_surat,$alamat_faskes,$file_surat,$file_lampiran);
+        mysqli_stmt_execute($stmt);
+        $id=mysqli_insert_id($koneksi);
+        $event=epic_riwayat($koneksi,$id,'diproses','Pengajuan izin baru berhasil diterima sistem. Berkas sedang menunggu pemeriksaan admin. Simpan kode tracking ini untuk melihat perkembangan pengajuan.',$email);
+        mysqli_commit($koneksi); $transaksi=false;
+        $pesan_sukses=true;
+    } catch (Throwable $e) {
+        if ($transaksi) mysqli_rollback($koneksi);
+        if ($file_surat) @unlink($target_dir.'/'.$file_surat);
+        if ($file_lampiran) @unlink($target_dir.'/'.$file_lampiran);
+        $pesan_error=$e instanceof mysqli_sql_exception?'Gagal menyimpan pengajuan. Silakan coba kembali.':$e->getMessage();
     }
-
-    // Proses Upload Lampiran Tambahan
-    $file_lampiran = "";
-    if (isset($_FILES['lampiran_tambahan']['name']) && $_FILES['lampiran_tambahan']['name'] != '') {
-        $file_lampiran = time() . '_lampiran_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $_FILES['lampiran_tambahan']['name']);
-        move_uploaded_file($_FILES['lampiran_tambahan']['tmp_name'], $target_dir . $file_lampiran);
-    }
-
-    // Simpan ke Database
-    $query_insert = "INSERT INTO pengajuan_izin_baru 
-        (kode_tracking, nama_pemohon, nama_instansi, kontak, tanggal_surat, nomor_surat, alamat_faskes, file_persyaratan, lampiran_tambahan, status_pengajuan) 
-        VALUES 
-        ('$kode_tracking', '$nama_pemohon', '$nama_faskes', '$email', '$tanggal_surat', '$nomor_surat', '$alamat_faskes', '$file_surat', '$file_lampiran', 'diproses')";
-    
-    if (mysqli_query($koneksi, $query_insert)) {
-        $pesan_sukses = true;
-
+    if ($pesan_sukses) {
+        try { $email_terkirim=epic_kirim_riwayat($koneksi,$event); } catch(Throwable $e) { error_log('SI-EPIC: email pengajuan gagal.'); }
         // Kirim notifikasi WA ke Grup Petugas (Fonnte)
         $jam_wita     = date('d M Y, H:i') . ' WITA';
         $wa_faskes    = trim($_POST['nama_faskes'] ?? '-');
@@ -95,6 +90,7 @@ include 'includes/header_landing.php';
                     <h1 style="margin: 0; color: #2e7d32; letter-spacing: 2px;"><?php echo $kode_tracking; ?></h1>
                 </div>
                 
+                <p style="margin-top:20px;color:#475569;"><?php echo $email_terkirim ? 'Kode tracking juga telah dikirim ke email yang Anda daftarkan.' : 'Email belum berhasil dikirim. Pengajuan tetap tersimpan dan petugas dapat mengirim ulang email. Mohon simpan kode tracking di atas.'; ?></p>
                 <p style="color: #d32f2f; margin-top: 25px; font-weight: bold; font-size: 14px;">
                     ⚠️ HARAP CATAT & SIMPAN KODE DI ATAS!<br>
                     <span style="font-weight: normal; color: #666;">Kode ini digunakan untuk melacak status persetujuan izin Anda di halaman Beranda.</span>
@@ -104,6 +100,7 @@ include 'includes/header_landing.php';
             </div>
 
         <?php else: ?>
+            <?php if($pesan_error): ?><div style="background:#fee2e2;color:#991b1b;padding:12px;border-radius:6px;margin-bottom:15px;"><?=epic_h($pesan_error)?></div><?php endif;?>
             <!-- FORM INPUT PENGAJUAN IZIN -->
             <div class="form-header-page" style="margin-bottom: 30px; text-align: center;">
                 <h1 style="color: #333; margin-bottom: 10px;">Formulir Pengajuan Izin Baru Fasyankes</h1>

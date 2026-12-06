@@ -15,6 +15,9 @@ if ($role === 'arsiparis' && !in_array($menu, $menu_arsiparis)) {
     $menu = 'beranda';
 }
 
+require_once __DIR__ . '/notifikasi_menu.php';
+$menu_notifikasi = epic_notifikasi_menu($koneksi, $role);
+
 // Label tampilan role di topbar
 $label_role = strtoupper(str_replace('_', ' ', $role));
 ?>
@@ -52,13 +55,13 @@ $label_role = strtoupper(str_replace('_', ' ', $role));
             
             <li class="menu-label">Data Fasyankes</li>
             <li><a href="index.php?menu=laporan" class="<?php echo ($menu == 'laporan') ? 'active' : ''; ?>"><span class="icon">📊</span> Laporan Bulanan</a></li>
-            <li><a href="index.php?menu=permohonan" class="<?php echo ($menu == 'permohonan') ? 'active' : ''; ?>"><span class="icon">📝</span> Permohonan & Update</a></li>
+            <li><a href="index.php?menu=permohonan" class="<?php echo ($menu == 'permohonan') ? 'active' : ''; ?>"><span class="icon">📝</span> <span class="menu-notif-label">Permohonan & Update</span><?php echo epic_badge_menu('permohonan', $menu_notifikasi['permohonan'] ?? 0); ?></a></li>
 
             <?php if ($role === 'arsiparis'): ?>
             <li><a href="index.php?menu=daftar_fasyankes" class="<?php echo ($menu == 'daftar_fasyankes') ? 'active' : ''; ?>"><span class="icon">🏥</span> Daftar Fasyankes</a></li>
             <?php else: ?>
             <li class="menu-label">Layanan Publik</li>
-            <li><a href="index.php?menu=izin_baru" class="<?php echo ($menu == 'izin_baru') ? 'active' : ''; ?>"><span class="icon">📬</span> Pengajuan Izin Baru</a></li>
+            <li><a href="index.php?menu=izin_baru" class="<?php echo ($menu == 'izin_baru') ? 'active' : ''; ?>"><span class="icon">📬</span> <span class="menu-notif-label">Pengajuan Izin Baru</span><?php echo epic_badge_menu('izin_baru', $menu_notifikasi['izin_baru'] ?? 0); ?></a></li>
             
             <li class="menu-label">Pusat Dokumen & Info</li>
             <li><a href="index.php?menu=berita" class="<?php echo ($menu == 'berita') ? 'active' : ''; ?>"><span class="icon">📰</span> Kelola Berita</a></li>
@@ -70,7 +73,7 @@ $label_role = strtoupper(str_replace('_', ' ', $role));
             
             <?php if ($role === 'super_admin'): ?>
             <li class="menu-label">Sistem</li>
-            <li><a href="index.php?menu=atur_pengguna" class="<?php echo ($menu == 'atur_pengguna') ? 'active' : ''; ?>"><span class="icon">⚙️</span> Atur Pengguna</a></li>
+            <li><a href="index.php?menu=atur_pengguna" class="<?php echo ($menu == 'atur_pengguna') ? 'active' : ''; ?>"><span class="icon">⚙️</span> <span class="menu-notif-label">Atur Pengguna</span><?php echo epic_badge_menu('atur_pengguna', $menu_notifikasi['atur_pengguna'] ?? 0); ?></a></li>
             <?php endif; ?>
             <?php endif; ?>
         </ul>
@@ -153,6 +156,33 @@ $label_role = strtoupper(str_replace('_', ' ', $role));
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Perbarui setelah tindakan admin maupun ketika pengajuan baru masuk.
+    var badgeRequest = false;
+    function refreshMenuNotifications() {
+        if (badgeRequest || document.hidden) return;
+        badgeRequest = true;
+        fetch('notifikasi_menu_api.php', {cache:'no-store', credentials:'same-origin'})
+            .then(function(response) {
+                if (!response.ok) throw new Error('Notifikasi tidak tersedia');
+                return response.json();
+            })
+            .then(function(counts) {
+                document.querySelectorAll('[data-menu-notif]').forEach(function(badge) {
+                    var num = counts[badge.dataset.menuNotif];
+                    if (!Number.isInteger(num) || num < 0) return;
+                    if (badge.textContent !== String(num)) badge.textContent = String(num);
+                    badge.hidden = num === 0;
+                    var label = num + ' pengajuan menunggu tindakan';
+                    badge.title = label;
+                    badge.setAttribute('aria-label', label);
+                });
+            })
+            .catch(function() { /* Tampilan terakhir dipertahankan jika koneksi gagal. */ })
+            .finally(function() { badgeRequest = false; });
+    }
+    refreshMenuNotifications();
+    setInterval(refreshMenuNotifications, 15000);
+    document.addEventListener('visibilitychange', refreshMenuNotifications);
     var themeBtn = document.getElementById('themeToggle');
     if (themeBtn) {
         themeBtn.addEventListener('click', function () {

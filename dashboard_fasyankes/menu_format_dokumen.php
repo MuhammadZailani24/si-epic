@@ -33,7 +33,7 @@ $query_format = mysqli_query($koneksi, "SELECT * FROM dokumen_publik WHERE kateg
             
             <!-- Bagian Kanan: Tombol Aksi -->
             <div style="display: flex; gap: 10px;">
-                <a href="../uploads/<?php echo htmlspecialchars($f['nama_file']); ?>" target="_blank" style="background: #64748b; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: all 0.2s ease;">
+                <a href="../lihat_dokumen.php?id=<?php echo (int)$f['id_dokumen']; ?>" target="_blank" style="background: #64748b; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: all 0.2s ease;">
                     <i class="fas fa-eye"></i> Lihat
                 </a>
                 <a href="../uploads/<?php echo htmlspecialchars($f['nama_file']); ?>" download style="background: var(--color-teal); color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: all 0.2s ease;">

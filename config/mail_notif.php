@@ -112,6 +112,7 @@ if (!function_exists('kirimSmtpGmailSSL')) {
             return false;
         }
 
+        stream_set_timeout($socket, 10);
         $bacaResp = function() use ($socket) {
             $data = '';
             while ($str = fgets($socket, 515)) {

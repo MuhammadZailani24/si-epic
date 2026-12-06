@@ -48,7 +48,7 @@ if ($query && mysqli_num_rows($query) > 0) {
             if ($q_faskes && mysqli_num_rows($q_faskes) > 0) {
                 $d_faskes = mysqli_fetch_assoc($q_faskes);
                 $tgl_izin = $d_faskes['masa_berlaku_izin'] ?? '';
-                if (!empty($tgl_izin) && $tgl_izin !== '0000-00-00' && $tgl_izin < date('Y-m-d')) {
+                if (epic_izin_habis($tgl_izin)) {
                     $izin_habis = true;
                     // Sinkronkan status_aktif menjadi nonaktif jika sebelumnya masih aktif
                     if ($d_faskes['status_aktif'] === 'aktif') {

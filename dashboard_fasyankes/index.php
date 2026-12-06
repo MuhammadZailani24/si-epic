@@ -24,7 +24,7 @@ $tgl_izin      = $faskes['masa_berlaku_izin'] ?? '';
 $hari_ini      = date('Y-m-d');
 
 // Cek apakah masa berlaku izin sudah lewat / habis
-$izin_habis = (!empty($tgl_izin) && $tgl_izin !== '0000-00-00' && $tgl_izin < $hari_ini);
+$izin_habis = epic_izin_habis($tgl_izin, $hari_ini);
 
 // Format tanggal Indonesia untuk tampilan pemberitahuan
 $bulan_indo = [

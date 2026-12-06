@@ -1,232 +1,145 @@
 <?php
-include __DIR__ . '/../config/koneksi.php';
-$pesan_notif = "";
-
-// PROSES UPLOAD JUKNIS PUBLIK
-if (isset($_POST['upload_juknis_publik'])) {
-    $judul = mysqli_real_escape_string($koneksi, $_POST['judul_juknis']);
-    $nama_file = time() . '_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $_FILES['file_juknis']['name']);
-    $tmp_file = $_FILES['file_juknis']['tmp_name'];
-    if (move_uploaded_file($tmp_file, __DIR__ . '/../uploads/' . $nama_file)) {
-        mysqli_query($koneksi, "INSERT INTO dokumen_publik (judul_dokumen, kategori, nama_file, diunggah_oleh) VALUES ('$judul', 'juknis_landing', '$nama_file', '{$_SESSION['id_user']}')");
-        $pesan_notif = "<div class='alert-success'>Juknis Layanan Publik berhasil diunggah.</div>";
-    }
+require_once __DIR__.'/dokumen_manager.php';
+require_once __DIR__.'/../config/izin_proses.php';
+epic_admin();
+$url='index.php?menu=izin_baru';
+$pesan_notif='';
+if(isset($_POST['izin_aksi'])) {
+    try {
+        if($_POST['izin_aksi']==='retry_email') {
+            epic_cek_csrf();
+            $event=(int)($_POST['id_riwayat']??0);
+        } else $event=epic_proses_izin($koneksi,$_POST,$_FILES);
+        $ok=epic_kirim_riwayat($koneksi,$event);
+        $pesan_notif='<div class="alert-success">Data tersimpan. '.($ok?'Email pemberitahuan berhasil dikirim.':'Email belum terkirim; gunakan tombol Kirim Ulang Email pada riwayat.').'</div>';
+    } catch(Throwable $e) { $pesan_notif='<div class="alert-error">'.epic_h($e instanceof mysqli_sql_exception?'Gagal menyimpan perubahan.':$e->getMessage()).'</div>'; }
 }
-
-// PROSES HAPUS JUKNIS
-if (isset($_GET['hapus_juknis'])) {
-    $id_hapus = intval($_GET['hapus_juknis']);
-    $q_file = mysqli_query($koneksi, "SELECT nama_file FROM dokumen_publik WHERE id_dokumen = '$id_hapus'");
-    if (mysqli_num_rows($q_file) > 0) {
-        $file_name = mysqli_fetch_assoc($q_file)['nama_file'];
-        if (file_exists(__DIR__ . '/../uploads/' . $file_name)) unlink(__DIR__ . '/../uploads/' . $file_name);
-        mysqli_query($koneksi, "DELETE FROM dokumen_publik WHERE id_dokumen = '$id_hapus'");
-    }
-    echo "<script>window.location.href = 'index.php?menu=izin_baru';</script>"; exit;
-}
-
-// PROSES KIRIM KEPUTUSAN (TERIMA / TOLAK)
-if (isset($_POST['kirim_balasan'])) {
-    $id_pengajuan = intval($_POST['id_pengajuan']);
-    $status_baru = $_POST['status_pengajuan'];
-    $alasan = mysqli_real_escape_string($koneksi, $_POST['alasan_penolakan'] ?? '');
-    
-    // Inisialisasi variabel tambahan
-    $no_surat = "-";
-    $masa_kadaluarsa = NULL;
-    $file_izin = "";
-
-    // JIKA DITERIMA: Ambil input No Surat, Tanggal, & File PDF
-    if ($status_baru === 'diterima') {
-        $no_surat = mysqli_real_escape_string($koneksi, $_POST['nomor_surat_izin']);
-        $masa_kadaluarsa = mysqli_real_escape_string($koneksi, $_POST['masa_kadaluarsa_izin']);
-        
-        if (isset($_FILES['file_izin_terbit']) && $_FILES['file_izin_terbit']['name'] != '') {
-            $file_izin = time() . '_izin_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $_FILES['file_izin_terbit']['name']);
-            move_uploaded_file($_FILES['file_izin_terbit']['tmp_name'], __DIR__ . '/../uploads/' . $file_izin);
-        }
-        $q_update = "UPDATE pengajuan_izin_baru SET status_pengajuan = '$status_baru', file_izin_terbit = '$file_izin', alasan_penolakan = NULL, nomor_surat_izin = '$no_surat', masa_kadaluarsa_izin = '$masa_kadaluarsa' WHERE id_pengajuan = '$id_pengajuan'";
-    } 
-    // JIKA DITOLAK: No Surat '-' dan Tanggal NULL
-    elseif ($status_baru === 'ditolak') { 
-        $q_update = "UPDATE pengajuan_izin_baru SET status_pengajuan = '$status_baru', alasan_penolakan = '$alasan', file_izin_terbit = NULL, nomor_surat_izin = '-', masa_kadaluarsa_izin = NULL WHERE id_pengajuan = '$id_pengajuan'";
-    }
-
-    mysqli_query($koneksi, $q_update);
-    $pesan_notif = "<div class='alert-success'>Status pengajuan izin berhasil diperbarui.</div>";
-}
-
-$juknis_publik = mysqli_query($koneksi, "SELECT * FROM dokumen_publik WHERE kategori = 'juknis_landing' ORDER BY created_at DESC");
-$query_pengajuan = mysqli_query($koneksi, "SELECT * FROM pengajuan_izin_baru ORDER BY created_at DESC");
 ?>
-
-<div class="card-box" style="border-left: 6px solid var(--color-cyan);">
+<div class="card-box" style="border-left:6px solid var(--color-cyan)">
     <h2>Layanan Publik & Pengajuan Izin Baru</h2>
-    <p style="color: var(--text-muted); margin-top: 5px;">Kelola file Juknis untuk masyarakat dan tinjau permohonan izin Fasyankes baru.</p>
+    <p style="color:var(--text-muted);margin-top:5px">Kelola Juknis landing page dan proses pemeriksaan, jadwal, serta hasil verifikasi Fasyankes.</p>
 </div>
-
-<?php echo $pesan_notif; ?>
-
-<div class="card-box">
-    <h3 style="margin-bottom: 15px;">Kelola Petunjuk Teknis (Landing Page)</h3>
-    <form action="" method="POST" enctype="multipart/form-data">
-        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 15px; align-items: end;">
-            <div class="form-group-admin" style="margin-bottom: 0;">
-                <label>Judul Juknis / Persyaratan</label>
-                <input type="text" name="judul_juknis" required>
-            </div>
-            <div class="form-group-admin" style="margin-bottom: 0;">
-                <label>File (PDF)</label>
-                <input type="file" name="file_juknis" required accept=".pdf,.doc,.docx" style="background: rgba(0,0,0,0.2);">
-            </div>
-            <button type="submit" name="upload_juknis_publik" class="btn-submit-admin" style="height: 42px;">Upload Juknis</button>
-        </div>
-    </form>
-    
-    <table>
-        <thead><tr><th>Judul Juknis</th><th>File</th><th style="text-align:center;">Aksi</th></tr></thead>
-        <tbody>
-            <?php while($jp = mysqli_fetch_assoc($juknis_publik)): ?>
-            <tr>
-                <td><?php echo htmlspecialchars($jp['judul_dokumen']); ?></td>
-                <td><a href="../uploads/<?php echo htmlspecialchars($jp['nama_file']); ?>" target="_blank" style="color: var(--color-cyan);">Lihat PDF</a></td>
-                <td style="text-align:center;"><a href="index.php?menu=izin_baru&hapus_juknis=<?php echo $jp['id_dokumen']; ?>" class="btn-aksi btn-rej">Hapus</a></td>
-            </tr>
-            <?php endwhile; ?>
-        </tbody>
-    </table>
-</div>
-
-<div class="card-box" style="border-top: 4px solid var(--color-orange);">
-    <h3 style="margin-bottom: 15px;">Daftar Pengajuan Izin Fasyankes Baru</h3>
-    
-    <?php if (isset($_GET['proses_id'])): 
-        $id_p = intval($_GET['proses_id']);
-        $detail = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT * FROM pengajuan_izin_baru WHERE id_pengajuan = '$id_p'"));
+<?php echo $pesan_notif; epic_kelola_dokumen($koneksi,'juknis_landing','Kelola Petunjuk Teknis (Landing Page)',$url); ?>
+<div class="card-box" style="border-top:4px solid var(--color-orange)">
+    <h3 style="margin-bottom:15px">Daftar Pengajuan Izin Fasyankes Baru</h3>
+    <?php
+    $id=(int)($_GET['proses_id']??0);
+    if(isset($_POST['id_pengajuan'])) $id=(int)$_POST['id_pengajuan'];
+    $detail=$id?mysqli_fetch_assoc(mysqli_query($koneksi,"SELECT * FROM pengajuan_izin_baru WHERE id_pengajuan=$id")):null;
+    if($detail):
+        $st=$detail['status_pengajuan'];
+        $tgl=json_decode($detail['tanggal_verifikasi']??'[]',true)?:[];
+        $petugas=json_decode($detail['petugas_verifikasi']??'[]',true)?:[];
+        $berkas_perbaikan=epic_berkas_perbaikan($koneksi,$id,true);
     ?>
-        <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-bottom: 25px; border-left: 5px solid var(--color-orange);">
-            <h4 style="margin-bottom: 15px;">Proses Keputusan: <?php echo htmlspecialchars($detail['nama_instansi']); ?></h4>
-            <form action="index.php?menu=izin_baru" method="POST" enctype="multipart/form-data">
-                <input type="hidden" name="id_pengajuan" value="<?php echo $detail['id_pengajuan']; ?>">
-                
-                <div class="form-group-admin">
-                    <label>Keputusan Peninjauan</label>
-                    <select name="status_pengajuan" id="status_keputusan" required onchange="toggleInputs()">
-                        <option value="">-- Pilih Keputusan --</option>
-                        <option value="diterima">Diterima & Terbitkan Izin</option>
-                        <option value="ditolak">Ditolak</option>
-                    </select>
-                </div>
-                
-                <!-- BLOK INPUT JIKA DITERIMA (NO SURAT, TGL KADALUARSA, FILE PDF) -->
-                <div id="input_diterima" style="display: none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); padding: 15px; border-radius: 8px; margin-bottom: 15px;">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
-                        <div class="form-group-admin" style="margin-bottom: 0;">
-                            <label style="color: var(--color-cyan);">Nomor Surat Izin</label>
-                            <input type="text" name="nomor_surat_izin" id="no_surat" placeholder="Contoh: BKK/IZIN/001/2026">
-                        </div>
-                        <div class="form-group-admin" style="margin-bottom: 0;">
-                            <label style="color: var(--color-cyan);">Masa Kadaluarsa Izin</label>
-                            <input type="date" name="masa_kadaluarsa_izin" id="tgl_kadaluarsa">
-                        </div>
-                    </div>
-                    <div class="form-group-admin" style="margin-top: 15px; margin-bottom: 0;">
-                        <label style="color: var(--color-cyan);">Upload Surat Izin Resmi (PDF) - Akan diunduh pemohon</label>
-                        <input type="file" name="file_izin_terbit" id="file_pdf" accept=".pdf" style="background: rgba(0,0,0,0.3);">
-                    </div>
-                </div>
-
-                <!-- BLOK INPUT JIKA DITOLAK -->
-                <div class="form-group-admin" id="input_alasan" style="display: none;">
-                    <label style="color: var(--color-red);">Alasan Penolakan</label>
-                    <textarea name="alasan_penolakan" id="alasan" rows="3" placeholder="Jelaskan alasan penolakan..."></textarea>
-                </div>
-
-                <button type="submit" name="kirim_balasan" class="btn-submit-admin" style="background: var(--color-orange);">Simpan Keputusan</button>
-                <a href="index.php?menu=izin_baru" class="btn-aksi" style="background: #64748b; margin-left:10px;">Batal</a>
-            </form>
+    <div style="padding:20px;border:1px solid var(--border-strong);border-left:5px solid var(--color-orange);border-radius:10px;margin-bottom:25px">
+        <h4><?=epic_h($detail['nama_instansi'])?> — <?=epic_h($detail['kode_tracking'])?></h4>
+        <p style="margin:10px 0"><b>Status:</b> <?=epic_h(epic_status_izin($st))?><br>Email: <?=epic_h($detail['kontak'])?></p>
+        <?php if($tgl): ?><p><b>Jadwal:</b> <?=epic_h(implode(', ',$tgl))?><br><b>Petugas:</b> <?=epic_h(implode(', ',$petugas))?></p><?php endif;?>
+        <?php if($detail['catatan_verifikasi']): ?><p><b>Catatan verifikasi:</b> <?=nl2br(epic_h($detail['catatan_verifikasi']))?></p><?php endif;?>
+        <?php if($berkas_perbaikan): ?>
+        <div style="margin:18px 0;padding:14px;border:1px solid var(--border-strong);border-radius:8px">
+            <h4>Daftar & Histori Berkas Perbaikan</h4>
+            <div class="table-responsive"><table><thead><tr><th>Putaran</th><th>Nama Berkas</th><th>Status</th><th>File</th></tr></thead><tbody>
+            <?php foreach($berkas_perbaikan as $b): ?>
+            <tr><td><?= (int)$b['putaran'] ?></td><td><?=epic_h($b['nama_berkas'])?></td>
+                <td><?=$b['file_tersimpan']?'Sudah diunggah':'Belum diunggah'?><?php if($b['uploaded_at']): ?><br><small><?=epic_h($b['uploaded_at'])?></small><?php endif;?></td>
+                <td><?php if($b['file_tersimpan']): ?><a class="btn-aksi" style="background:#0d9488;margin-right:5px" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>&amp;mode=lihat" target="_blank" rel="noopener noreferrer">Lihat Berkas</a> <a class="btn-aksi" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>">Unduh Berkas</a><br><small><?=epic_h($b['nama_file_asli'])?></small><?php else: ?>—<?php endif;?></td></tr>
+            <?php endforeach;?></tbody></table></div>
         </div>
-        <script>
-            function toggleInputs() {
-                var status = document.getElementById('status_keputusan').value;
-                var blokTerima = document.getElementById('input_diterima');
-                var blokTolak = document.getElementById('input_alasan');
-                
-                if (status === 'diterima') {
-                    blokTerima.style.display = 'block';
-                    blokTolak.style.display = 'none';
-                    // Wajib diisi jika diterima
-                    document.getElementById('no_surat').required = true;
-                    document.getElementById('tgl_kadaluarsa').required = true;
-                    document.getElementById('file_pdf').required = true;
-                    document.getElementById('alasan').required = false;
-                } else if (status === 'ditolak') {
-                    blokTerima.style.display = 'none';
-                    blokTolak.style.display = 'block';
-                    // Wajib diisi jika ditolak
-                    document.getElementById('no_surat').required = false;
-                    document.getElementById('tgl_kadaluarsa').required = false;
-                    document.getElementById('file_pdf').required = false;
-                    document.getElementById('alasan').required = true;
-                } else {
-                    blokTerima.style.display = 'none';
-                    blokTolak.style.display = 'none';
-                }
-            }
-        </script>
-    <?php endif; ?>
-
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr>
-                    <th>Kode Tracking</th>
-                    <th>Pemohon & Instansi</th>
-                    <th>No. Surat & Exp</th>
-                    <th>Berkas</th>
-                    <th>Status</th>
-                    <th style="text-align:center;">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php while($p = mysqli_fetch_assoc($query_pengajuan)): ?>
-                <tr>
-                    <td><b><?php echo htmlspecialchars($p['kode_tracking']); ?></b></td>
-                    <td><b><?php echo htmlspecialchars($p['nama_instansi']); ?></b><br><span style="font-size:12px; color:var(--text-muted);"><?php echo htmlspecialchars($p['nama_pemohon']); ?></span></td>
-                    
-                    <!-- KOLOM BARU UNTUK NO SURAT & EXP -->
-                    <td style="font-size: 13px;">
-                        <?php if ($p['status_pengajuan'] === 'diterima' && !empty($p['nomor_surat_izin']) && $p['nomor_surat_izin'] != '-'): ?>
-                            <strong style="color: var(--color-cyan);"><?php echo htmlspecialchars($p['nomor_surat_izin']); ?></strong><br>
-                            <span style="color: var(--color-orange); font-size: 11px;">Exp: <?php echo date('d M Y', strtotime($p['masa_kadaluarsa_izin'])); ?></span>
-                        <?php elseif ($p['status_pengajuan'] === 'diproses'): ?>
-                            <span style="color:var(--text-muted); font-style:italic;">Menunggu...</span>
-                        <?php else: ?>
-                            <span style="color:var(--text-muted);"> - </span>
-                        <?php endif; ?>
-                    </td>
-
-                    <td style="font-size:12px;">
-                        <?php if(!empty($p['file_persyaratan'])): ?>
-                            <a href="../uploads/<?php echo htmlspecialchars($p['file_persyaratan']); ?>" target="_blank" style="color:var(--color-cyan); margin-right:10px;">[Surat]</a>
-                        <?php endif; ?>
-                        <?php if(!empty($p['lampiran_tambahan'])): ?>
-                            <a href="../uploads/<?php echo htmlspecialchars($p['lampiran_tambahan']); ?>" target="_blank" style="color:var(--color-orange);">[Lampiran]</a>
-                        <?php endif; ?>
-                    </td>
-                    <td>
-                        <?php if($p['status_pengajuan'] === 'diterima'): ?> <span class="badge-aktif">DITERIMA</span>
-                        <?php elseif($p['status_pengajuan'] === 'diproses'): ?> <span class="badge-pending">DIPROSES</span>
-                        <?php else: ?> <span class="badge-nonaktif">DITOLAK</span> <?php endif; ?>
-                    </td>
-                    <td style="text-align:center;">
-                        <?php if($p['status_pengajuan'] === 'diproses'): ?>
-                            <a href="index.php?menu=izin_baru&proses_id=<?php echo $p['id_pengajuan']; ?>" class="btn-aksi" style="background:var(--color-orange);">Proses</a>
-                        <?php else: ?> <span style="color:var(--text-muted); font-size:12px;">Selesai</span> <?php endif; ?>
-                    </td>
-                </tr>
-                <?php endwhile; ?>
-            </tbody>
-        </table>
+        <?php endif;?>
+        <?php if($st==='ditunda'): ?>
+            <p style="margin:12px 0">Menunggu pemohon mengunggah seluruh berkas melalui kode tracking. Jika daftar perlu diperbarui, kirim permintaan perbaikan baru di bawah.</p>
+        <?php endif;?>
+        <?php if(!in_array($st,['ditolak','ditunda'],true)): ?>
+        <form action="<?=epic_h($url.'&proses_id='.$id)?>" method="post" enctype="multipart/form-data" style="margin-top:15px">
+            <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>">
+            <input type="hidden" name="id_pengajuan" value="<?=$id?>">
+            <input type="hidden" name="status_awal" value="<?=epic_h($st)?>">
+            <?php if($st==='diproses'): ?>
+                <h4>Tahap 1 — Pemeriksaan Berkas</h4>
+                <div class="form-group-admin"><label>Keputusan berkas</label>
+                    <select name="izin_aksi" required id="keputusan" onchange="epicToggle()"><option value="">Pilih keputusan</option><option value="berkas_terima">Berkas diterima</option><option value="berkas_tolak">Berkas ditolak</option></select>
+                </div>
+                <div class="form-group-admin" id="blok_alasan" hidden><label>Alasan penolakan</label><textarea name="alasan" rows="4" id="alasan"></textarea><small>Pemohon akan diminta mengajukan ulang.</small></div>
+            <?php elseif(in_array($st,['menunggu_jadwal','perbaikan_dikirim'],true)): ?>
+                <h4><?=$st==='perbaikan_dikirim'?'Berkas Perbaikan Diterima — Periksa Sebelum Menjadwalkan Verifikasi Ulang (Zoom)':'Tahap 2 — Jadwal Pelaksanaan Verifikasi'?></h4>
+                <input type="hidden" name="izin_aksi" value="jadwal">
+                <div class="form-group-admin"><label>Tanggal verifikasi (satu hari atau beberapa tanggal)</label>
+                    <div id="tanggal_list"><div style="display:flex;gap:8px;margin-bottom:8px"><input type="date" name="tanggal_verifikasi[]" required></div></div>
+                    <button type="button" class="btn-aksi" onclick="epicTambahTanggal()">+ Tambah tanggal</button>
+                </div>
+                <?php for($i=1;$i<=4;$i++): ?><div class="form-group-admin"><label>Nama petugas <?=$i?></label><input name="petugas_verifikasi[]" type="text" required maxlength="200"></div><?php endfor;?>
+            <?php elseif($st==='menunggu_verifikasi'||$st==='diterima'): ?>
+                <h4><?=$st==='diterima'?'Edit Surat Izin Terbit':'Tahap 3 — Hasil Pelaksanaan Verifikasi'?></h4>
+                <?php if($st==='menunggu_verifikasi'): ?>
+                <div class="form-group-admin"><label>Hasil verifikasi</label><select id="keputusan" name="izin_aksi" required onchange="epicToggle()"><option value="">Pilih hasil</option><option value="hasil_terbit">Telah memenuhi persyaratan dan dapat diterbitkan izin</option><option value="hasil_tunda">Tidak memenuhi persyaratan dan penerbitan izin ditunda</option></select></div>
+                <div id="blok_catatan" class="form-group-admin" hidden><label>Kekurangan / ketidaksesuaian hasil verifikasi</label><textarea id="catatan" name="catatan" rows="4"></textarea><label style="margin-top:12px">Nama berkas yang perlu dilengkapi (satu baris per berkas, maksimal 10)</label><textarea id="daftar_berkas" name="daftar_berkas" rows="5" placeholder="Surat izin operasional&#10;Sertifikat pelatihan&#10;SOP pelayanan"></textarea><small>Pemohon wajib mengunggah satu file untuk setiap nama berkas melalui kode tracking.</small></div>
+                <?php else: ?><input type="hidden" name="izin_aksi" value="edit_izin"><?php endif;?>
+                <div id="blok_terbit" <?=$st==='menunggu_verifikasi'?'hidden':''?>>
+                    <?php if($st==='menunggu_verifikasi'): ?>
+                    <div class="form-group-admin"><label>Nomor Surat Izin</label><input id="nomor" name="nomor_surat_izin" type="text" maxlength="100" value="<?=epic_h($detail['nomor_surat_izin'])?>" <?=$st==='diterima'?'required':''?>></div>
+                    <div class="form-group-admin"><label>Masa berlaku izin (tanggal terakhir masih aktif)</label><input id="exp" type="date" name="masa_kadaluarsa_izin" value="<?=epic_h($detail['masa_kadaluarsa_izin'])?>" <?=$st==='diterima'?'required':''?>></div>
+                    <?php else: ?><p>Nomor surat: <?=epic_h($detail['nomor_surat_izin']??'-')?> | Masa berlaku: <?=epic_h($detail['masa_kadaluarsa_izin']??'-')?> (tidak diubah)</p><?php endif;?>
+                    <div class="form-group-admin"><label><?=$st==='diterima'?'Ganti file surat izin resmi (PDF)':'Surat izin resmi (PDF)'?></label><input id="file_pdf" type="file" name="file_izin_terbit" accept=".pdf" <?=$st==='diterima'?'required':''?>></div>
+                </div>
+            <?php endif;?>
+            <button class="btn-submit-admin" type="submit">Simpan & Kirim Notifikasi</button>
+            <a class="btn-aksi" href="<?=$url?>">Tutup</a>
+        </form>
+        <?php endif;?>
+        <?php if(in_array($st,['ditunda','perbaikan_dikirim'],true)): ?>
+        <form action="<?=epic_h($url.'&proses_id='.$id)?>" method="post" style="margin-top:20px;padding:16px;border:1px solid var(--border-strong);border-radius:8px">
+            <h4><?=$st==='ditunda'?'Buat / Perbarui Daftar Kekurangan':'Minta Perbaikan Berkas Kembali'?></h4>
+            <p>Daftar baru akan menjadi permintaan aktif; berkas dari putaran sebelumnya tetap disimpan di histori.</p>
+            <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>">
+            <input type="hidden" name="id_pengajuan" value="<?=$id?>">
+            <input type="hidden" name="status_awal" value="<?=epic_h($st)?>">
+            <input type="hidden" name="izin_aksi" value="minta_perbaikan">
+            <input type="hidden" name="putaran_awal" value="<?=$berkas_perbaikan?(int)$berkas_perbaikan[0]['putaran']:0?>">
+            <div class="form-group-admin"><label>Catatan kekurangan</label><textarea name="catatan" rows="3" required><?=epic_h($st==='ditunda'?($detail['catatan_verifikasi']??''):'')?></textarea></div>
+            <div class="form-group-admin"><label>Nama dokumen (satu baris per berkas, maksimal 10)</label><textarea name="daftar_berkas" rows="5" required placeholder="Surat izin operasional&#10;Sertifikat pelatihan"><?=epic_h($st==='ditunda'&&$berkas_perbaikan?implode("\n",array_column(array_filter($berkas_perbaikan,function($b)use($berkas_perbaikan){return $b['putaran']===$berkas_perbaikan[0]['putaran'];}),'nama_berkas')):'')?></textarea></div>
+            <button class="btn-submit-admin" type="submit">Kirim Permintaan Perbaikan</button>
+        </form>
+        <?php endif;?>
+        <h4 style="margin-top:25px">Riwayat Perubahan & Email</h4>
+        <?php $hist=mysqli_query($koneksi,"SELECT * FROM riwayat_izin_baru WHERE id_pengajuan=$id ORDER BY id_riwayat DESC"); ?>
+        <?php if(!mysqli_num_rows($hist)): ?><p>Belum ada riwayat baru untuk pengajuan lama ini.</p><?php endif;?>
+        <?php while($h=mysqli_fetch_assoc($hist)): ?>
+            <div style="padding:10px;border-bottom:1px solid var(--border)">
+                <b><?=epic_h(epic_status_izin($h['status']))?></b> <small><?=epic_h($h['created_at'])?> WITA</small>
+                <p><?=nl2br(epic_h($h['rincian']))?></p>
+                <small>Email: <?=epic_h(['sent'=>'Terkirim','failed'=>'Gagal','pending'=>'Menunggu','sending'=>'Sedang dikirim'][$h['email_status']]??$h['email_status'])?></small>
+                <?php if($h['email_status']!=='sent'): ?><form method="post" action="<?=epic_h($url.'&proses_id='.$id)?>" style="display:inline">
+                    <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="id_riwayat" value="<?=$h['id_riwayat']?>"><button class="btn-aksi" name="izin_aksi" value="retry_email">Kirim Ulang Email</button>
+                </form><?php endif;?>
+            </div>
+        <?php endwhile;?>
     </div>
+    <?php endif;?>
+    <div class="table-responsive"><table><thead><tr><th>Kode Tracking</th><th>Pemohon & Instansi</th><th>No. Surat & Exp</th><th>Berkas</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+    <?php $list=mysqli_query($koneksi,"SELECT * FROM pengajuan_izin_baru ORDER BY created_at DESC,id_pengajuan DESC"); while($p=mysqli_fetch_assoc($list)): ?>
+    <tr>
+        <td><b><?=epic_h($p['kode_tracking'])?></b></td>
+        <td><b><?=epic_h($p['nama_instansi'])?></b><br><small><?=epic_h($p['nama_pemohon'])?></small></td>
+        <td><?=epic_h($p['nomor_surat_izin']??'-')?><br><small><?=epic_h($p['masa_kadaluarsa_izin']??'')?></small></td>
+        <td><?php foreach(['file_persyaratan'=>'Surat','lampiran_tambahan'=>'Lampiran','file_izin_terbit'=>'Izin Terbit'] as $key=>$label): if(!empty($p[$key])): ?><a href="../uploads/<?=rawurlencode($p[$key])?>" target="_blank" rel="noopener">[<?=$label?>]</a> <?php endif; endforeach;?></td>
+        <td><span class="<?=$p['status_pengajuan']==='diterima'?'badge-aktif':(in_array($p['status_pengajuan'],['ditolak','ditunda'],true)?'badge-nonaktif':'badge-pending')?>"><?=epic_h(epic_status_izin($p['status_pengajuan']))?></span></td>
+        <td><a class="btn-aksi" style="background:var(--color-orange)" href="<?=epic_h($url.'&proses_id='.$p['id_pengajuan'])?>"><?=epic_h(['diproses'=>'Periksa Berkas','menunggu_jadwal'=>'Input Jadwal','menunggu_verifikasi'=>'Input Hasil','ditunda'=>'Daftar Perbaikan','perbaikan_dikirim'=>'Periksa Berkas Perbaikan','diterima'=>'Edit / Riwayat','ditolak'=>'Riwayat'][$p['status_pengajuan']]??'Detail')?></a></td>
+    </tr>
+    <?php endwhile;?></tbody></table></div>
 </div>
+<script>
+function epicToggle(){
+    const k=document.getElementById('keputusan'); if(!k)return;
+    for(const [blok,ids,aktif] of [['blok_alasan',['alasan'],k.value==='berkas_tolak'],['blok_catatan',['catatan','daftar_berkas'],k.value==='hasil_tunda'],['blok_terbit',['nomor','exp','file_pdf'],k.value==='hasil_terbit']]){
+        const b=document.getElementById(blok); if(!b)continue; b.hidden=!aktif; b.style.display=aktif?'':'none'; for(const id of ids){const f=document.getElementById(id);f.required=aktif;f.disabled=!aktif;}
+    }
+}
+function epicTambahTanggal(){
+    const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;margin-bottom:8px';
+    const inp=document.createElement('input'); inp.type='date'; inp.name='tanggal_verifikasi[]'; inp.required=true;
+    const btn=document.createElement('button');btn.type='button';btn.className='btn-aksi btn-rej';btn.textContent='Hapus';btn.onclick=()=>row.remove();row.append(inp,btn);document.getElementById('tanggal_list').append(row);
+}
+epicToggle();
+</script>

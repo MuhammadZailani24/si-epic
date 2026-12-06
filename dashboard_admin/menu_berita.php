@@ -1,6 +1,7 @@
 <?php
 include __DIR__ . '/../config/koneksi.php';
 $pesan_notif = "";
+epic_admin();
 
 // =========================================================================
 // AUTO-PATCH DATABASE: Tambah kolom video
@@ -48,54 +49,49 @@ if (isset($_GET['hapus_berita'])) {
     exit;
 }
 
-// Proses Kirim Berita
-if (isset($_POST['kirim_berita'])) {
-    $judul = mysqli_real_escape_string($koneksi, $_POST['judul_berita']);
-    $isi = mysqli_real_escape_string($koneksi, $_POST['isi_berita']);
-    $id_penulis = $_SESSION['id_user'];
-    
-    $uploaded_files = [];
-    $video_name = NULL;
-    
-    // Proses Upload Multi-Foto
-    if (isset($_FILES['foto_berita']) && !empty($_FILES['foto_berita']['name'][0])) {
-        $total_files = count($_FILES['foto_berita']['name']);
-        for ($i = 0; $i < $total_files; $i++) {
-            $nama_file = $_FILES['foto_berita']['name'][$i];
-            $tmp_file = $_FILES['foto_berita']['tmp_name'][$i];
-            
-            $nama_file_clean = time() . '_' . $i . '_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $nama_file);
-            if (move_uploaded_file($tmp_file, $target_dir . $nama_file_clean)) {
-                $uploaded_files[] = $nama_file_clean;
+// Pengeditan berita: boleh dilakukan oleh admin dan superadmin, terlepas dari penulis.
+$edit_id = (int)($_GET['edit_berita'] ?? 0);
+$edit_berita = $edit_id ? mysqli_fetch_assoc(mysqli_query($koneksi,"SELECT * FROM berita_fasyankes WHERE id_berita=$edit_id")) : null;
+if(isset($_POST['kirim_berita'])) {
+    $newFiles=[];
+    try {
+        epic_cek_csrf();
+        $id=(int)($_POST['edit_id']??0);
+        $old=$id?mysqli_fetch_assoc(mysqli_query($koneksi,"SELECT * FROM berita_fasyankes WHERE id_berita=$id")):null;
+        if($id&&!$old) throw new RuntimeException('Berita tidak ditemukan.');
+        $judul=trim($_POST['judul_berita']??''); $isi=trim($_POST['isi_berita']??'');
+        if($judul===''||$isi==='') throw new RuntimeException('Judul dan isi berita wajib diisi.');
+        $foto=$old['foto']??null; $video=$old['video']??null;
+        $f=$_FILES['foto_berita']??null;
+        if($f && !empty($f['name'][0])){
+            $uploaded=[];
+            foreach($f['name'] as $i=>$name){
+                $single=['name'=>$name,'tmp_name'=>$f['tmp_name'][$i],'error'=>$f['error'][$i],'size'=>$f['size'][$i]];
+                $nf=epic_upload($single,['jpg','jpeg','png','gif','webp','bmp'],$target_dir,30*1024*1024);
+                $uploaded[]=$nf; $newFiles[]=$nf;
             }
+            $foto=json_encode($uploaded);
         }
-    }
-    
-    // Proses Upload Video (Hanya 1 Video per berita)
-    if (isset($_FILES['video_berita']) && $_FILES['video_berita']['error'] == 0) {
-        $nama_video = $_FILES['video_berita']['name'];
-        $tmp_video = $_FILES['video_berita']['tmp_name'];
-        
-        $nama_video_clean = time() . '_vid_' . preg_replace("/[^a-zA-Z0-9.-]/", "_", $nama_video);
-        if (move_uploaded_file($tmp_video, $target_dir . $nama_video_clean)) {
-            $video_name = $nama_video_clean;
+        $v=$_FILES['video_berita']??null;
+        if($v && $v['error']!==UPLOAD_ERR_NO_FILE){
+            $video=epic_upload($v,['mp4','webm','ogg','ogv'],$target_dir,200*1024*1024); $newFiles[]=$video;
         }
-    }
-    
-    // Format nilai untuk SQL
-    $foto_json = empty($uploaded_files) ? NULL : json_encode($uploaded_files);
-    $foto_json_escaped = $foto_json ? "'" . mysqli_real_escape_string($koneksi, $foto_json) . "'" : "NULL";
-    $video_val = $video_name ? "'" . mysqli_real_escape_string($koneksi, $video_name) . "'" : "NULL";
-
-    $insert = mysqli_query($koneksi, "INSERT INTO berita_fasyankes (judul_berita, isi_berita, id_penulis, foto, video) VALUES ('$judul', '$isi', '$id_penulis', $foto_json_escaped, $video_val)");
-    
-    if ($insert) {
-        $pesan_notif = "<div class='alert-success'>Berita/Pengumuman berhasil disiarkan ke seluruh Fasyankes!</div>";
-    } else {
-        $pesan_notif = "<div class='alert-error'>Terjadi kesalahan saat menyimpan berita.</div>";
+        if($id){
+            $stmt=mysqli_prepare($koneksi,'UPDATE berita_fasyankes SET judul_berita=?,isi_berita=?,foto=?,video=? WHERE id_berita=?');
+            mysqli_stmt_bind_param($stmt,'ssssi',$judul,$isi,$foto,$video,$id);
+        } else {
+            $uid=(int)$_SESSION['id_user'];
+            $stmt=mysqli_prepare($koneksi,'INSERT INTO berita_fasyankes (judul_berita,isi_berita,foto,video,id_penulis) VALUES (?,?,?,?,?)');
+            mysqli_stmt_bind_param($stmt,'ssssi',$judul,$isi,$foto,$video,$uid);
+        }
+        if(!mysqli_stmt_execute($stmt)) throw new RuntimeException('Gagal menyimpan berita.');
+        $edit_berita=null; $newFiles=[];
+        $pesan_notif='<div class="alert-success">Berita berhasil disimpan.</div>';
+    } catch(Throwable $e){
+        foreach($newFiles as $f) @unlink($target_dir.'/'.$f);
+        $pesan_notif='<div class="alert-error">'.epic_h($e instanceof mysqli_sql_exception?'Gagal menyimpan berita.':$e->getMessage()).'</div>';
     }
 }
-
 // Ambil Riwayat Berita
 $berita_list = mysqli_query($koneksi, "SELECT b.*, u.username as penulis FROM berita_fasyankes b JOIN users u ON b.id_penulis = u.id_user ORDER BY b.created_at DESC");
 ?>
@@ -109,27 +105,29 @@ $berita_list = mysqli_query($koneksi, "SELECT b.*, u.username as penulis FROM be
 
 <!-- FORM KIRIM BERITA -->
 <div class="card-box">
-    <h3 style="margin-bottom: 15px;">Buat Pengumuman Baru</h3>
-    <form action="" method="POST" enctype="multipart/form-data">
+    <h3 style="margin-bottom: 15px;"><?= $edit_berita?'Edit Pengumuman':'Buat Pengumuman Baru' ?></h3>
+    <form action="index.php?menu=berita<?= $edit_berita?'&edit_berita='.(int)$edit_berita['id_berita']:'' ?>" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>">
+        <input type="hidden" name="edit_id" value="<?= (int)($edit_berita['id_berita']??0) ?>">
         <div class="form-group-admin">
             <label>Judul Pengumuman</label>
-            <input type="text" name="judul_berita" required placeholder="Contoh: Jadwal Pengambilan Blanko ICV Bulan Depan...">
+            <input type="text" name="judul_berita" value="<?=epic_h($edit_berita['judul_berita']??'')?>" required placeholder="Contoh: Jadwal Pengambilan Blanko ICV Bulan Depan...">
         </div>
         <div class="form-group-admin">
             <label>Isi Berita Lengkap</label>
-            <textarea name="isi_berita" rows="5" required placeholder="Tuliskan detail informasi di sini..."></textarea>
+            <textarea name="isi_berita" rows="5" required placeholder="Tuliskan detail informasi di sini..."><?=epic_h($edit_berita['isi_berita']??'')?></textarea>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
             <div class="form-group-admin">
-                <label>Upload Foto (Bisa lebih dari 1)</label>
+                <label>Upload Foto (Bisa lebih dari 1)</label><?php if($edit_berita): ?><small>Pilih foto baru untuk mengganti seluruh foto lama; kosongkan agar tetap.</small><?php endif;?>
                 <input type="file" name="foto_berita[]" multiple accept="image/*" style="background: var(--bg-light);">
             </div>
             <div class="form-group-admin">
-                <label>Upload Video (Opsional, Maks 1 Video)</label>
+                <label>Upload Video (Opsional, Maks 1 Video)</label><?php if($edit_berita): ?><small>Kosongkan agar video lama tetap tersedia.</small><?php endif;?>
                 <input type="file" name="video_berita" accept="video/mp4,video/webm,video/ogg" style="background: var(--bg-light);">
             </div>
         </div>
-        <button type="submit" name="kirim_berita" class="btn-submit-admin" style="background-color: var(--color-cyan); margin-top: 10px; width: 100%;">Kirim & Siarkan</button>
+        <button type="submit" name="kirim_berita" class="btn-submit-admin" style="background-color: var(--color-cyan); margin-top: 10px; width: 100%;"><?= $edit_berita?'Simpan Perubahan':'Kirim & Siarkan' ?></button><?php if($edit_berita): ?><a href="index.php?menu=berita" class="btn-aksi">Batal</a><?php endif;?>
     </form>
 </div>
 
@@ -167,6 +165,7 @@ $berita_list = mysqli_query($koneksi, "SELECT b.*, u.username as penulis FROM be
                 </td>
                 <td style="padding: 12px; border-bottom: 1px solid #eee;"><?php echo htmlspecialchars($b['penulis']); ?></td>
                 <td style="padding: 12px; border-bottom: 1px solid #eee; text-align: center;">
+                    <a class="btn-aksi" style="background:var(--color-orange)" href="index.php?menu=berita&edit_berita=<?=(int)$b['id_berita']?>">Edit</a>
                     <a href="index.php?menu=berita&hapus_berita=<?php echo $b['id_berita']; ?>" class="btn-aksi btn-rej" onclick="return confirm('Hapus berita ini dari peredaran?')">Hapus</a>
                 </td>
             </tr>

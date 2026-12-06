@@ -433,3 +433,14 @@ input[type="file"]:hover::file-selector-button { background: var(--primary); col
     
     .btn-action, .btn-submit-admin, .btn-aksi { padding: 14px 20px; width: 100%; }
 }
+
+/* Badge notifikasi sidebar (jumlah pengajuan yang menunggu tindakan). */
+.sidebar-menu .menu-notif-label { flex: 1; min-width: 0; }
+.sidebar-menu .menu-notif-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-left: 8px; min-width: 23px; padding: 3px 6px;
+    border-radius: 999px; background: #c62828; color: #fff;
+    font-size: 11px; font-weight: 800; line-height: 16px; box-sizing: border-box;
+    font-variant-numeric: tabular-nums;
+}
+.sidebar-menu .menu-notif-badge[hidden] { display: none; }

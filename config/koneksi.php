@@ -24,4 +24,7 @@ if ($cek_role_col && mysqli_num_rows($cek_role_col) > 0) {
         mysqli_query($koneksi, "ALTER TABLE users MODIFY COLUMN role ENUM('super_admin','admin','arsiparis','fasyankes') NOT NULL DEFAULT 'fasyankes'");
     }
 }
+require_once __DIR__ . "/patch_izin.php";
+epic_patch_izin($koneksi);
+require_once __DIR__ . "/izin_helpers.php";
 ?>

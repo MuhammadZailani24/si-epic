@@ -174,7 +174,7 @@ $total_non = $total_reg - $total_akt;
         </div>
         <ul class="doc-list">
             <?php 
-            $q_juknis = mysqli_query($koneksi, "SELECT * FROM dokumen_publik WHERE kategori = 'juknis_landing' ORDER BY created_at DESC");
+            $q_juknis = mysqli_query($koneksi, "SELECT * FROM dokumen_publik WHERE kategori = 'juknis_landing' ORDER BY urutan ASC, created_at DESC, id_dokumen DESC");
             if($q_juknis && mysqli_num_rows($q_juknis) > 0):
                 $no = 1;
                 while($j = mysqli_fetch_assoc($q_juknis)):
