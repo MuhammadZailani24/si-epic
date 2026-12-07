@@ -53,7 +53,7 @@ if ($query && mysqli_num_rows($query) > 0) {
                     // Sinkronkan status_aktif menjadi nonaktif jika sebelumnya masih aktif
                     if ($d_faskes['status_aktif'] === 'aktif') {
                         $id_f = intval($d_faskes['id_fasyankes']);
-                        mysqli_query($koneksi, "UPDATE fasyankes SET status_aktif = 'nonaktif' WHERE id_fasyankes = '$id_f'");
+                        mysqli_query($koneksi, "UPDATE fasyankes SET status_aktif = '".epic_status_nonaktif($koneksi)."' WHERE id_fasyankes = '$id_f' AND status_aktif='aktif' AND masa_berlaku_izin < CURDATE()");
                     }
                 }
             }
@@ -69,7 +69,11 @@ if ($query && mysqli_num_rows($query) > 0) {
         if (in_array($user['role'], ['super_admin', 'admin', 'arsiparis'])) {
             header("Location: ../dashboard_admin/index.php");
         } else {
-            header("Location: ../dashboard_fasyankes/index.php");
+            $pp_tracking=$_SESSION['pp_tracking_after_login']??'';
+            unset($_SESSION['pp_tracking_after_login']);
+            if(is_string($pp_tracking)&&preg_match('/^PP-(?:[A-F0-9]{16}|[0-9]+)$/D',$pp_tracking)){
+                header('Location: ../dashboard_fasyankes/index.php?menu=permohonan&kategori=perpanjangan&tracking='.rawurlencode($pp_tracking));
+            }else header("Location: ../dashboard_fasyankes/index.php");
         }
         exit;
     }

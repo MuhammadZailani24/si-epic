@@ -23,7 +23,7 @@ function epic_notifikasi_menu($db,$role) {
         SELECT COUNT(*) AS total FROM permohonan_perpanjangan p
         INNER JOIN fasyankes f ON p.id_fasyankes=f.id_fasyankes
         INNER JOIN users usr ON f.id_user=usr.id_user
-        WHERE LOWER(TRIM(p.status_permohonan)) IN ('menunggu','pending','diproses')");
+        WHERE LOWER(TRIM(COALESCE(p.status_permohonan,''))) IN ('','menunggu','pending','diproses','menunggu_jadwal','menunggu_verifikasi','perbaikan_dikirim')");
     $counts=['permohonan'=>($update===null && $perpanjangan===null)?null:($update??0)+($perpanjangan??0)];
     if ($role!=='arsiparis') {
         $counts['izin_baru']=epic_hitung_pending_menu($db,"

@@ -54,7 +54,7 @@ function epic_kelola_dokumen($db,$kategori,$judul_panel,$url,$exts=['pdf','doc',
     if(isset($_POST['dok_aksi']) && $msg && strpos($msg,'alert-success')!==false) $edit=null;
     echo $msg;
     ?>
-    <div class="card-box" style="border-top:4px solid var(--color-cyan)">
+    <div class="epic-ui"><div class="card-box" style="border-top:4px solid var(--color-cyan)">
         <h3 style="margin-bottom:15px"><?=epic_h($judul_panel)?></h3>
         <form action="<?=epic_h($url.($edit?'&edit_dok='.(int)$edit['id_dokumen']:''))?>" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>">
@@ -65,27 +65,27 @@ function epic_kelola_dokumen($db,$kategori,$judul_panel,$url,$exts=['pdf','doc',
             <div class="form-group-admin"><label><?=$edit?'Ganti file (opsional, kosongkan untuk mempertahankan file lama)':'File dokumen'?></label>
                 <?php if($edit): ?><p>File saat ini: <?=epic_h($edit['nama_file'])?></p><?php endif; ?>
                 <input type="file" name="file_dok" accept="<?=epic_h('.'.implode(',.',$exts))?>" <?=$edit?'':'required'?>></div>
-            <button class="btn-submit-admin" type="submit"><?=$edit?'Simpan Perubahan':'Upload Dokumen'?></button>
-            <?php if($edit): ?><a class="btn-aksi" href="<?=epic_h($url)?>">Batal</a><?php endif; ?>
+            <div class="epic-actions epic-footer"><button class="epic-btn" type="submit"><?=$edit?'Simpan Perubahan':'Upload Dokumen'?></button>
+            <?php if($edit): ?><a class="epic-btn epic-secondary" href="<?=epic_h($url)?>">Batal</a><?php endif; ?></div>
         </form>
     </div>
     <div class="card-box" style="border-top:4px solid var(--color-cyan)">
         <h3 style="margin-bottom:15px">Daftar Dokumen</h3>
         <?php if(!$rows): ?><p>Belum ada dokumen yang diunggah.</p><?php else: ?>
-        <div class="table-responsive"><table><thead><tr><th>No.</th><th>Judul Dokumen</th><th>Diunggah Oleh</th><th>Posisi</th><th>Aksi</th></tr></thead><tbody>
+        <div class="table-responsive"><table class="epic-table-docs"><thead><tr><th>No.</th><th>Judul Dokumen</th><th>Diunggah Oleh</th><th>Posisi</th><th>Aksi</th></tr></thead><tbody>
         <?php foreach($rows as $i=>$r): $id=(int)$r['id_dokumen']; ?>
         <tr><td><?=$i+1?></td><td><b><?=epic_h($r['judul_dokumen'])?></b><br><small><?=epic_h($r['created_at'])?></small></td><td><?=epic_h($r['pengunggah']??'Admin')?></td>
-        <td><form method="post" action="<?=epic_h($url)?>" style="display:flex;gap:5px">
+        <td><form method="post" action="<?=epic_h($url)?>" class="epic-order-actions">
             <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="dok_id" value="<?=$id?>">
-            <button class="btn-aksi" name="dok_aksi" value="naik" title="Naikkan posisi" <?=$i===0?'disabled':''?>>▲</button>
-            <button class="btn-aksi" name="dok_aksi" value="turun" title="Turunkan posisi" <?=$i===count($rows)-1?'disabled':''?>>▼</button>
-        </form></td><td><div style="display:flex;gap:6px;flex-wrap:wrap">
-            <a class="btn-aksi btn-acc" href="../lihat_dokumen.php?id=<?=$id?>" target="_blank" rel="noopener">Lihat</a>
-            <a class="btn-aksi" href="../uploads/<?=rawurlencode($r['nama_file'])?>" download>Unduh</a>
-            <a class="btn-aksi" style="background:var(--color-orange)" href="<?=epic_h($url.'&edit_dok='.$id)?>">Edit</a>
-            <form method="post" action="<?=epic_h($url)?>" onsubmit="return confirm('Hapus dokumen ini dari daftar?')"><input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="dok_id" value="<?=$id?>"><button class="btn-aksi btn-rej" name="dok_aksi" value="hapus">Hapus</button></form>
+            <button class="epic-btn epic-secondary" name="dok_aksi" value="naik" aria-label="Naikkan posisi" title="Naikkan posisi" <?=$i===0?'disabled':''?>>▲</button>
+            <button class="epic-btn epic-secondary" name="dok_aksi" value="turun" aria-label="Turunkan posisi" title="Turunkan posisi" <?=$i===count($rows)-1?'disabled':''?>>▼</button>
+        </form></td><td><div class="epic-doc-actions">
+            <a class="epic-btn epic-view" href="../lihat_dokumen.php?id=<?=$id?>" target="_blank" rel="noopener">Lihat</a>
+            <a class="epic-btn epic-download" href="../uploads/<?=rawurlencode($r['nama_file'])?>" download>Unduh</a>
+            <a class="epic-btn epic-process" href="<?=epic_h($url.'&edit_dok='.$id)?>">Edit</a>
+            <form method="post" action="<?=epic_h($url)?>" onsubmit="return confirm('Hapus dokumen ini dari daftar?')"><input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="dok_id" value="<?=$id?>"><button class="epic-btn epic-danger" name="dok_aksi" value="hapus">Hapus</button></form>
         </div></td></tr>
         <?php endforeach; ?></tbody></table></div><?php endif;?>
-    </div>
+    </div></div>
     <?php
 }

@@ -1,5 +1,6 @@
 <?php
 session_start();
+if(($_GET['menu']??'')==='permohonan'&&($_GET['kategori']??'')==='perpanjangan'&&$_SERVER['REQUEST_METHOD']==='POST') ob_start();
 include __DIR__ . '/../config/koneksi.php';
 
 // Proteksi halaman khusus role fasyankes
@@ -40,8 +41,8 @@ if (!empty($tgl_izin) && $tgl_izin !== '0000-00-00') {
 // Sinkronkan status_aktif menjadi nonaktif jika izin habis
 if ($izin_habis && isset($faskes['status_aktif']) && $faskes['status_aktif'] === 'aktif') {
     $id_faskes_upd = intval($faskes['id_fasyankes']);
-    mysqli_query($koneksi, "UPDATE fasyankes SET status_aktif = 'nonaktif' WHERE id_fasyankes = '$id_faskes_upd'");
-    $faskes['status_aktif'] = 'nonaktif';
+    mysqli_query($koneksi, "UPDATE fasyankes SET status_aktif = '".epic_status_nonaktif($koneksi)."' WHERE id_fasyankes = '$id_faskes_upd' AND status_aktif='aktif' AND masa_berlaku_izin < CURDATE()");
+    $faskes['status_aktif'] = epic_status_nonaktif($koneksi);
 }
 
 // Perbarui session
@@ -67,6 +68,7 @@ if ($akun_terbatas) {
     <link rel="icon" type="image/webp" href="../assets/img/logo_si-epic.webp">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="stylesheet" href="../assets/css/style_fasyankes.css?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="../assets/css/epic-actions.css?v=7">
     <script>
         // Terapkan tema tersimpan sebelum halaman dirender agar tidak berkedip
         (function() {

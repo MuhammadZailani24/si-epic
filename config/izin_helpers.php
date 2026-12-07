@@ -82,3 +82,9 @@ function epic_kirim_riwayat($db,$id) {
     mysqli_query($db,"UPDATE riwayat_izin_baru SET email_status='$st',email_waktu=NOW() WHERE id_riwayat=$id");
     return $ok;
 }
+
+// Kompatibel dengan schema lama yang menggunakan tidak_aktif alih-alih nonaktif.
+function epic_status_nonaktif($db) {
+    $r=mysqli_fetch_assoc(mysqli_query($db,"SHOW COLUMNS FROM fasyankes LIKE 'status_aktif'"));
+    return strpos(strtolower($r['Type']??''),"'tidak_aktif'")!==false && strpos(strtolower($r['Type']??''),"'nonaktif'")===false ? 'tidak_aktif' : 'nonaktif';
+}

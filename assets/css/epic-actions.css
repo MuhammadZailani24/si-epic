@@ -1,0 +1,231 @@
+/* SI-EPIC: shared action layout for permit workflows, documents and renewals.
+   Scoped to the revised panels; other dashboard modules retain their styles. */
+.epic-ui { min-width: 0; }
+.epic-ui .epic-detail { min-width: 0; overflow-wrap: anywhere; }
+.epic-ui [hidden] { display: none !important; }
+.epic-ui .epic-btn,
+.epic-ui .epic-actions > :where(a,button),
+.epic-ui .epic-actions > :where(form) > :where(button) {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    gap: 7px;
+    width: auto;
+    max-width: 100%;
+    min-height: 42px;
+    padding: 10px 16px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: var(--primary, #5b5ef0);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    box-shadow: 0 2px 5px rgba(35, 41, 80, .12);
+    transition: background-color .16s ease, filter .16s ease, box-shadow .16s ease;
+}
+.epic-ui .epic-btn:hover,
+.epic-ui .epic-actions > :where(a,button):hover,
+.epic-ui .epic-actions > :where(form) > :where(button):hover {
+    transform: none;
+    filter: brightness(.94);
+    box-shadow: 0 3px 7px rgba(35,41,80,.2);
+}
+.epic-ui .epic-btn:active { transform: none; filter: brightness(.88); }
+.epic-ui .epic-btn:focus-visible,
+.epic-ui .epic-actions :is(a,button):focus-visible {
+    outline: 2px solid var(--primary, #5b5ef0);
+    outline-offset: 3px;
+}
+.epic-ui .epic-btn:disabled, .epic-ui .epic-actions button:disabled {
+    opacity: .43;
+    cursor: not-allowed;
+    filter: none;
+    box-shadow: none;
+    transform: none;
+}
+.epic-ui .epic-secondary,
+.epic-ui .epic-secondary:hover {
+    background: var(--surface-solid, #fff);
+    color: var(--text-main, #1e293b);
+    border-color: var(--border-strong, #cbd5e1);
+    box-shadow: none;
+}
+.epic-ui .epic-view { background: #08766d; color: #fff; }
+.epic-ui .epic-download { background: #365aa0; color: #fff; }
+.epic-ui .epic-process { background: #a45b08; color: #fff; }
+.epic-ui .epic-pdf, .epic-ui .epic-danger { background: #b91c1c; color: #fff; }
+.epic-ui .epic-excel, .epic-ui .epic-success { background: #15803d; color: #fff; }
+.epic-ui .epic-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+}
+.epic-ui .epic-actions > form {
+    display: flex;
+    align-items: stretch;
+    margin: 0;
+    padding: 0;
+}
+.epic-ui .epic-actions > :where(form) > :where(button) { width: 100%; }
+.epic-ui .epic-actions.epic-footer {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+.epic-ui .epic-back { margin-bottom: 16px; }
+.epic-ui .epic-compact :is(a,button), .epic-ui .epic-btn.epic-small {
+    min-height: 36px;
+    padding: 8px 12px;
+    font-size: 12px;
+}
+.epic-ui .epic-file-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 6px;
+    max-width: 100%;
+    vertical-align: middle;
+}
+.epic-ui .epic-file-actions > a {
+    flex: 1 0 auto;
+    min-height: 36px;
+    min-width: 78px;
+    padding: 7px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.epic-ui .epic-file-actions > a[href*="mode=lihat"] { background: #08766d; }
+.epic-ui .epic-file-actions > a:not([href*="mode=lihat"]) { background: #365aa0; }
+.epic-ui .epic-file-name {
+    display: block;
+    margin-top: 7px;
+    max-width: 240px;
+    overflow-wrap: anywhere;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.epic-ui .epic-file-list {
+    display: grid;
+    gap: 0;
+    margin: 12px 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 12px;
+}
+.epic-ui .epic-file-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 10px 0;
+    min-width: 0;
+    border-bottom: 1px solid var(--border);
+}
+.epic-ui .epic-file-row:last-child { border-bottom: 0; }
+.epic-ui .epic-file-label { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.epic-ui .epic-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin: 16px 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+.epic-ui .epic-filter .form-group-admin { margin: 0; min-width: 0; }
+.epic-ui .epic-filter-main { flex: 1 1 180px; }
+.epic-ui .epic-filter-dates {
+    display: flex;
+    flex: 2 1 310px;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+}
+.epic-ui .epic-filter-dates > .form-group-admin { flex: 1 1 130px; }
+.epic-ui .epic-filter-actions { flex: 0 0 auto; }
+.epic-ui .epic-filter :is(select, input[type=date]) {
+    box-sizing: border-box;
+    display: block;
+    height: 42px;
+    min-width: 0;
+    width: 100%;
+    padding: 8px 11px;
+    border-radius: 9px;
+    font-size: 13px;
+    transform: none;
+}
+.epic-ui .epic-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0 20px;
+}
+.epic-ui .epic-toolbar .epic-actions > a { min-width: 128px; }
+.epic-ui .epic-table { min-width: 680px; }
+.epic-ui .epic-table-user { min-width: 510px; }
+.epic-ui .epic-table-files { min-width: 470px; }
+.epic-ui .epic-table-docs { min-width: 650px; }
+.epic-ui :is(.epic-table,.epic-table-user,.epic-table-files,.epic-table-docs) th,
+.epic-ui :is(.epic-table,.epic-table-user,.epic-table-files,.epic-table-docs) td {
+    vertical-align: middle;
+    padding: 12px;
+}
+.epic-ui .epic-table-files th:last-child { min-width: 200px; }
+.epic-ui .epic-table-files .epic-file-actions { flex-wrap: nowrap; }
+.epic-ui .epic-col-action { min-width: 152px; text-align: center; }
+.epic-ui .epic-col-action .epic-btn { width: 100%; min-width: 128px; max-width: 174px; min-height: 44px; }
+.epic-ui .epic-table-user .epic-col-action { min-width: 120px; }
+.epic-ui .epic-table-user .epic-col-action .epic-btn { min-width: 100px; }
+.epic-ui .epic-status { white-space: normal; overflow-wrap: anywhere; display: inline-flex; align-items: center; line-height: 1.35; }
+.epic-ui .epic-status::before { flex-shrink: 0; }
+.epic-ui .epic-date-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; max-width: 420px; }
+.epic-ui .epic-date-row input { flex: 1 1 0; min-width: 0; height: 42px; padding: 8px 12px; }
+.epic-ui .epic-date-row button { flex: 0 0 auto; }
+.epic-ui .epic-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 14px; }
+.epic-ui .epic-form-grid > div { min-width: 0; }
+.epic-ui .epic-email-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 7px; }
+.epic-ui .epic-email-row form { margin: 0; }
+.epic-ui .epic-order-actions { display: inline-flex; flex-wrap: nowrap; gap: 6px; margin: 0; }
+.epic-ui .epic-order-actions button { min-width: 38px; min-height: 36px; padding: 6px; }
+.epic-ui .epic-doc-actions { display: grid; grid-template-columns: repeat(2,minmax(72px,1fr)); gap: 6px; width: 172px; }
+.epic-ui .epic-doc-actions > :is(a,form) { min-width: 0; }
+.epic-ui .epic-doc-actions > form { margin: 0; }
+.epic-ui .epic-doc-actions .epic-btn { width: 100%; min-height: 36px; padding: 7px 10px; font-size: 12px; }
+.epic-ui input[type=file] { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.epic-ui input[type=file]::file-selector-button { margin-right: 8px; padding: 8px 10px; }
+@media (max-width: 760px) {
+    .epic-ui .epic-filter-dates { flex-basis: 100%; }
+    .epic-ui .epic-filter-actions { flex: 1 1 100%; }
+    .epic-ui .epic-filter-actions > :is(a,button) { flex: 1 1 112px; }
+    .epic-ui .epic-detail { padding: 14px !important; }
+}
+@media (max-width: 576px) {
+    .epic-ui .epic-filter { padding: 10px; gap: 10px; }
+    .epic-ui .epic-filter-dates { gap: 10px; }
+    .epic-ui .epic-toolbar .epic-actions { flex: 1 1 100%; }
+    .epic-ui .epic-toolbar .epic-actions > a { flex: 1 1 106px; min-width: 0; }
+    .epic-ui .epic-footer > :is(a,button) { flex: 1 1 120px; }
+    .epic-ui .epic-file-row .epic-file-actions { flex: 1 1 100%; }
+    .epic-ui .epic-form-grid { grid-template-columns: minmax(0,1fr); }
+    .epic-ui .epic-back .epic-btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .epic-ui .epic-btn { transition: none; }
+}

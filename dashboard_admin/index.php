@@ -1,5 +1,6 @@
 <?php
 session_start();
+if(($_GET['menu']??'')==='permohonan'&&($_GET['kategori']??'')==='perpanjangan'&&$_SERVER['REQUEST_METHOD']==='POST') ob_start();
 if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], ['super_admin', 'admin', 'arsiparis'])) {
     header("Location: ../auth/login.php?pesan=gagal");
     exit;
@@ -29,6 +30,7 @@ $label_role = strtoupper(str_replace('_', ' ', $role));
     <title>Dashboard <?php echo htmlspecialchars($label_role); ?> | SI-EPIC BKK</title>
     <link rel="icon" type="image/webp" href="../assets/img/logo_si-epic.webp">
     <link rel="stylesheet" href="../assets/css/style_admin.css?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="../assets/css/epic-actions.css?v=7">
     <script>
         (function() {
             var savedTheme = localStorage.getItem('siepic_theme') || localStorage.getItem('theme') || 'light';

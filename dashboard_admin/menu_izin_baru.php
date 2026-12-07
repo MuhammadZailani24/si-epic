@@ -15,7 +15,7 @@ if(isset($_POST['izin_aksi'])) {
     } catch(Throwable $e) { $pesan_notif='<div class="alert-error">'.epic_h($e instanceof mysqli_sql_exception?'Gagal menyimpan perubahan.':$e->getMessage()).'</div>'; }
 }
 ?>
-<div class="card-box" style="border-left:6px solid var(--color-cyan)">
+<div class="epic-ui"><div class="card-box" style="border-left:6px solid var(--color-cyan)">
     <h2>Layanan Publik & Pengajuan Izin Baru</h2>
     <p style="color:var(--text-muted);margin-top:5px">Kelola Juknis landing page dan proses pemeriksaan, jadwal, serta hasil verifikasi Fasyankes.</p>
 </div>
@@ -32,7 +32,7 @@ if(isset($_POST['izin_aksi'])) {
         $petugas=json_decode($detail['petugas_verifikasi']??'[]',true)?:[];
         $berkas_perbaikan=epic_berkas_perbaikan($koneksi,$id,true);
     ?>
-    <div style="padding:20px;border:1px solid var(--border-strong);border-left:5px solid var(--color-orange);border-radius:10px;margin-bottom:25px">
+    <div class="epic-detail" style="padding:20px;border:1px solid var(--border-strong);border-left:5px solid var(--color-orange);border-radius:10px;margin-bottom:25px">
         <h4><?=epic_h($detail['nama_instansi'])?> — <?=epic_h($detail['kode_tracking'])?></h4>
         <p style="margin:10px 0"><b>Status:</b> <?=epic_h(epic_status_izin($st))?><br>Email: <?=epic_h($detail['kontak'])?></p>
         <?php if($tgl): ?><p><b>Jadwal:</b> <?=epic_h(implode(', ',$tgl))?><br><b>Petugas:</b> <?=epic_h(implode(', ',$petugas))?></p><?php endif;?>
@@ -40,11 +40,11 @@ if(isset($_POST['izin_aksi'])) {
         <?php if($berkas_perbaikan): ?>
         <div style="margin:18px 0;padding:14px;border:1px solid var(--border-strong);border-radius:8px">
             <h4>Daftar & Histori Berkas Perbaikan</h4>
-            <div class="table-responsive"><table><thead><tr><th>Putaran</th><th>Nama Berkas</th><th>Status</th><th>File</th></tr></thead><tbody>
+            <div class="table-responsive"><table class="epic-table-files"><thead><tr><th>Putaran</th><th>Nama Berkas</th><th>Status</th><th>File</th></tr></thead><tbody>
             <?php foreach($berkas_perbaikan as $b): ?>
             <tr><td><?= (int)$b['putaran'] ?></td><td><?=epic_h($b['nama_berkas'])?></td>
                 <td><?=$b['file_tersimpan']?'Sudah diunggah':'Belum diunggah'?><?php if($b['uploaded_at']): ?><br><small><?=epic_h($b['uploaded_at'])?></small><?php endif;?></td>
-                <td><?php if($b['file_tersimpan']): ?><a class="btn-aksi" style="background:#0d9488;margin-right:5px" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>&amp;mode=lihat" target="_blank" rel="noopener noreferrer">Lihat Berkas</a> <a class="btn-aksi" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>">Unduh Berkas</a><br><small><?=epic_h($b['nama_file_asli'])?></small><?php else: ?>—<?php endif;?></td></tr>
+                <td><?php if($b['file_tersimpan']): ?><span class="epic-actions epic-file-actions"><a class="epic-btn epic-view" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>&amp;mode=lihat" target="_blank" rel="noopener noreferrer">Lihat Berkas</a> <a class="epic-btn epic-download" href="unduh_perbaikan.php?id=<?=(int)$b['id_berkas']?>">Unduh Berkas</a></span><small class="epic-file-name"><?=epic_h($b['nama_file_asli'])?></small><?php else: ?>—<?php endif;?></td></tr>
             <?php endforeach;?></tbody></table></div>
         </div>
         <?php endif;?>
@@ -66,10 +66,10 @@ if(isset($_POST['izin_aksi'])) {
                 <h4><?=$st==='perbaikan_dikirim'?'Berkas Perbaikan Diterima — Periksa Sebelum Menjadwalkan Verifikasi Ulang (Zoom)':'Tahap 2 — Jadwal Pelaksanaan Verifikasi'?></h4>
                 <input type="hidden" name="izin_aksi" value="jadwal">
                 <div class="form-group-admin"><label>Tanggal verifikasi (satu hari atau beberapa tanggal)</label>
-                    <div id="tanggal_list"><div style="display:flex;gap:8px;margin-bottom:8px"><input type="date" name="tanggal_verifikasi[]" required></div></div>
-                    <button type="button" class="btn-aksi" onclick="epicTambahTanggal()">+ Tambah tanggal</button>
+                    <div id="tanggal_list"><div class="epic-date-row"><input type="date" name="tanggal_verifikasi[]" required></div></div>
+                    <button type="button" class="epic-btn epic-secondary" onclick="epicTambahTanggal()">+ Tambah tanggal</button>
                 </div>
-                <?php for($i=1;$i<=4;$i++): ?><div class="form-group-admin"><label>Nama petugas <?=$i?></label><input name="petugas_verifikasi[]" type="text" required maxlength="200"></div><?php endfor;?>
+                <div class="epic-form-grid"><?php for($i=1;$i<=4;$i++): ?><div class="form-group-admin"><label>Nama petugas <?=$i?></label><input name="petugas_verifikasi[]" type="text" required maxlength="200"></div><?php endfor;?></div>
             <?php elseif($st==='menunggu_verifikasi'||$st==='diterima'): ?>
                 <h4><?=$st==='diterima'?'Edit Surat Izin Terbit':'Tahap 3 — Hasil Pelaksanaan Verifikasi'?></h4>
                 <?php if($st==='menunggu_verifikasi'): ?>
@@ -84,8 +84,8 @@ if(isset($_POST['izin_aksi'])) {
                     <div class="form-group-admin"><label><?=$st==='diterima'?'Ganti file surat izin resmi (PDF)':'Surat izin resmi (PDF)'?></label><input id="file_pdf" type="file" name="file_izin_terbit" accept=".pdf" <?=$st==='diterima'?'required':''?>></div>
                 </div>
             <?php endif;?>
-            <button class="btn-submit-admin" type="submit">Simpan & Kirim Notifikasi</button>
-            <a class="btn-aksi" href="<?=$url?>">Tutup</a>
+            <div class="epic-actions epic-footer"><button class="epic-btn" type="submit">Simpan & Kirim Notifikasi</button>
+            <a class="epic-btn epic-secondary" href="<?=$url?>">Tutup</a></div>
         </form>
         <?php endif;?>
         <?php if(in_array($st,['ditunda','perbaikan_dikirim'],true)): ?>
@@ -99,7 +99,7 @@ if(isset($_POST['izin_aksi'])) {
             <input type="hidden" name="putaran_awal" value="<?=$berkas_perbaikan?(int)$berkas_perbaikan[0]['putaran']:0?>">
             <div class="form-group-admin"><label>Catatan kekurangan</label><textarea name="catatan" rows="3" required><?=epic_h($st==='ditunda'?($detail['catatan_verifikasi']??''):'')?></textarea></div>
             <div class="form-group-admin"><label>Nama dokumen (satu baris per berkas, maksimal 10)</label><textarea name="daftar_berkas" rows="5" required placeholder="Surat izin operasional&#10;Sertifikat pelatihan"><?=epic_h($st==='ditunda'&&$berkas_perbaikan?implode("\n",array_column(array_filter($berkas_perbaikan,function($b)use($berkas_perbaikan){return $b['putaran']===$berkas_perbaikan[0]['putaran'];}),'nama_berkas')):'')?></textarea></div>
-            <button class="btn-submit-admin" type="submit">Kirim Permintaan Perbaikan</button>
+            <div class="epic-actions epic-footer"><button class="epic-btn" type="submit">Kirim Permintaan Perbaikan</button></div>
         </form>
         <?php endif;?>
         <h4 style="margin-top:25px">Riwayat Perubahan & Email</h4>
@@ -109,26 +109,26 @@ if(isset($_POST['izin_aksi'])) {
             <div style="padding:10px;border-bottom:1px solid var(--border)">
                 <b><?=epic_h(epic_status_izin($h['status']))?></b> <small><?=epic_h($h['created_at'])?> WITA</small>
                 <p><?=nl2br(epic_h($h['rincian']))?></p>
-                <small>Email: <?=epic_h(['sent'=>'Terkirim','failed'=>'Gagal','pending'=>'Menunggu','sending'=>'Sedang dikirim'][$h['email_status']]??$h['email_status'])?></small>
-                <?php if($h['email_status']!=='sent'): ?><form method="post" action="<?=epic_h($url.'&proses_id='.$id)?>" style="display:inline">
-                    <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="id_riwayat" value="<?=$h['id_riwayat']?>"><button class="btn-aksi" name="izin_aksi" value="retry_email">Kirim Ulang Email</button>
-                </form><?php endif;?>
+                <div class="epic-email-row"><small>Email: <?=epic_h(['sent'=>'Terkirim','failed'=>'Gagal','pending'=>'Menunggu','sending'=>'Sedang dikirim'][$h['email_status']]??$h['email_status'])?></small>
+                <?php if($h['email_status']!=='sent'): ?><form method="post" action="<?=epic_h($url.'&proses_id='.$id)?>" class="epic-actions">
+                    <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>"><input type="hidden" name="id_riwayat" value="<?=$h['id_riwayat']?>"><button class="epic-btn epic-secondary epic-small" name="izin_aksi" value="retry_email">Kirim Ulang Email</button>
+                </form><?php endif;?></div>
             </div>
         <?php endwhile;?>
     </div>
     <?php endif;?>
-    <div class="table-responsive"><table><thead><tr><th>Kode Tracking</th><th>Pemohon & Instansi</th><th>No. Surat & Exp</th><th>Berkas</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="epic-table"><thead><tr><th>Kode Tracking</th><th>Pemohon & Instansi</th><th>No. Surat & Exp</th><th>Berkas</th><th>Status</th><th class="epic-col-action">Aksi</th></tr></thead><tbody>
     <?php $list=mysqli_query($koneksi,"SELECT * FROM pengajuan_izin_baru ORDER BY created_at DESC,id_pengajuan DESC"); while($p=mysqli_fetch_assoc($list)): ?>
     <tr>
         <td><b><?=epic_h($p['kode_tracking'])?></b></td>
         <td><b><?=epic_h($p['nama_instansi'])?></b><br><small><?=epic_h($p['nama_pemohon'])?></small></td>
         <td><?=epic_h($p['nomor_surat_izin']??'-')?><br><small><?=epic_h($p['masa_kadaluarsa_izin']??'')?></small></td>
-        <td><?php foreach(['file_persyaratan'=>'Surat','lampiran_tambahan'=>'Lampiran','file_izin_terbit'=>'Izin Terbit'] as $key=>$label): if(!empty($p[$key])): ?><a href="../uploads/<?=rawurlencode($p[$key])?>" target="_blank" rel="noopener">[<?=$label?>]</a> <?php endif; endforeach;?></td>
-        <td><span class="<?=$p['status_pengajuan']==='diterima'?'badge-aktif':(in_array($p['status_pengajuan'],['ditolak','ditunda'],true)?'badge-nonaktif':'badge-pending')?>"><?=epic_h(epic_status_izin($p['status_pengajuan']))?></span></td>
-        <td><a class="btn-aksi" style="background:var(--color-orange)" href="<?=epic_h($url.'&proses_id='.$p['id_pengajuan'])?>"><?=epic_h(['diproses'=>'Periksa Berkas','menunggu_jadwal'=>'Input Jadwal','menunggu_verifikasi'=>'Input Hasil','ditunda'=>'Daftar Perbaikan','perbaikan_dikirim'=>'Periksa Berkas Perbaikan','diterima'=>'Edit / Riwayat','ditolak'=>'Riwayat'][$p['status_pengajuan']]??'Detail')?></a></td>
+        <td><span class="epic-actions epic-compact"><?php foreach(['file_persyaratan'=>'Surat','lampiran_tambahan'=>'Lampiran','file_izin_terbit'=>'Izin Terbit'] as $key=>$label): if(!empty($p[$key])): ?><a class="epic-btn epic-view epic-small" href="../uploads/<?=rawurlencode($p[$key])?>" target="_blank" rel="noopener"><?=$label?></a> <?php endif; endforeach;?></span></td>
+        <td><span class="<?=$p['status_pengajuan']==='diterima'?'badge-aktif':(in_array($p['status_pengajuan'],['ditolak','ditunda'],true)?'badge-nonaktif':'badge-pending')?> epic-status"><?=epic_h(epic_status_izin($p['status_pengajuan']))?></span></td>
+        <td class="epic-col-action"><a class="epic-btn epic-process epic-small" href="<?=epic_h($url.'&proses_id='.$p['id_pengajuan'])?>"><?=epic_h(['diproses'=>'Periksa Berkas','menunggu_jadwal'=>'Input Jadwal','menunggu_verifikasi'=>'Input Hasil','ditunda'=>'Daftar Perbaikan','perbaikan_dikirim'=>'Periksa Berkas Perbaikan','diterima'=>'Edit / Riwayat','ditolak'=>'Riwayat'][$p['status_pengajuan']]??'Detail')?></a></td>
     </tr>
     <?php endwhile;?></tbody></table></div>
-</div>
+</div></div>
 <script>
 function epicToggle(){
     const k=document.getElementById('keputusan'); if(!k)return;
@@ -137,9 +137,9 @@ function epicToggle(){
     }
 }
 function epicTambahTanggal(){
-    const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;margin-bottom:8px';
+    const row=document.createElement('div'); row.className='epic-date-row';
     const inp=document.createElement('input'); inp.type='date'; inp.name='tanggal_verifikasi[]'; inp.required=true;
-    const btn=document.createElement('button');btn.type='button';btn.className='btn-aksi btn-rej';btn.textContent='Hapus';btn.onclick=()=>row.remove();row.append(inp,btn);document.getElementById('tanggal_list').append(row);
+    const btn=document.createElement('button');btn.type='button';btn.className='epic-btn epic-danger';btn.textContent='Hapus';btn.onclick=()=>row.remove();row.append(inp,btn);document.getElementById('tanggal_list').append(row);
 }
 epicToggle();
 </script>

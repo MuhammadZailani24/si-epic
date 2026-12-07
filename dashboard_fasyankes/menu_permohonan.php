@@ -92,47 +92,36 @@ $approved_upd   = ($q_approved_upd && mysqli_num_rows($q_approved_upd) > 0) ? my
 // =========================================================================
 // 1. PROSES PERMOHONAN PERPANJANGAN MASA AKTIF
 // =========================================================================
-if (isset($_POST['kirim_perpanjangan'])) {
-    $nomor_surat = mysqli_real_escape_string($koneksi, trim($_POST['nomor_surat']));
-    $waktu_skrg  = date('Y-m-d H:i:s');
-    
-    $target_dir = __DIR__ . "/../uploads/permohonan/";
-    if (!is_dir($target_dir)) {
-        mkdir($target_dir, 0777, true);
-    }
-    
-    $file_surat = time() . "_SURAT_" . preg_replace("/[^a-zA-Z0-9._-]/", "_", $_FILES['file_surat']['name']);
-    $file_lamp  = time() . "_LAMPIRAN_" . preg_replace("/[^a-zA-Z0-9._-]/", "_", $_FILES['file_lampiran']['name']);
-    
-    if (move_uploaded_file($_FILES['file_surat']['tmp_name'], $target_dir . $file_surat) && 
-        move_uploaded_file($_FILES['file_lampiran']['tmp_name'], $target_dir . $file_lamp)) {
-        
-        if (mysqli_query($koneksi, "INSERT INTO permohonan_perpanjangan (id_fasyankes, nomor_surat, file_surat, file_lampiran, created_at) 
-                                    VALUES ('$id_faskes', '$nomor_surat', '$file_surat', '$file_lamp', '$waktu_skrg')")) {
-            $id_perm_baru = mysqli_insert_id($koneksi);
-
-            $ket_log    = mysqli_real_escape_string($koneksi, "Mengajukan Perpanjangan Masa Aktif (No Surat: $nomor_surat)");
-            $target_url = mysqli_real_escape_string($koneksi, "index.php?menu=permohonan&kategori=perpanjangan&faskes_id=$id_faskes&highlight_id=$id_perm_baru");
-            mysqli_query($koneksi, "INSERT INTO log_aktivitas (id_fasyankes, jenis_aktivitas, keterangan, target_url, ref_id, created_at) 
-                                    VALUES ('$id_faskes', 'Permohonan Perpanjangan', '$ket_log', '$target_url', '$id_perm_baru', '$waktu_skrg')");
-
-            // Kirim Notifikasi WA ke Grup Petugas (Fonnte Anti-Spam)
-            $nama_faskes_wa = $faskes['nama_fasyankes'];
-            $no_surat_raw   = trim($_POST['nomor_surat']);
-            $jam_wita       = date('d M Y, H:i') . ' WITA';
-            $pesan_wa       = "*[PERMOHONAN PERPANJANGAN MASA AKTIF]*\n\n"
-                            . "Fasyankes : *{$nama_faskes_wa}*\n"
-                            . "No. Surat : *{$no_surat_raw}*\n"
-                            . "Waktu Ajuan : {$jam_wita}\n\n"
-                            . "Mohon petugas segera meninjau surat & lampiran di Dashboard Admin.";
-            kirimNotifWAGrup($pesan_wa);
-            
-            $pesan_notif = "<div class='alert-success'>Permohonan perpanjangan masa aktif berhasil dikirim!</div>";
-        } else {
-            $pesan_notif = "<div class='alert-error'>Terjadi kesalahan database saat menyimpan permohonan.</div>";
-        }
-    } else {
-        $pesan_notif = "<div class='alert-error'>Gagal mengunggah berkas permohonan.</div>";
+if ($kategori==='perpanjangan') {
+    require_once __DIR__.'/../config/perpanjangan.php';
+    pp_patch($koneksi);
+    if($_SERVER['REQUEST_METHOD']==='POST'&&!$_POST)$pesan_notif='<div class="alert-error">Unggahan tidak diterima. Periksa batas ukuran total file pada server dan coba lagi.</div>';
+    if(isset($_SESSION['pp_user_flash'])){$pesan_notif='<div class="alert-success">'.epic_h($_SESSION['pp_user_flash']).'</div>';unset($_SESSION['pp_user_flash']);}
+    if(isset($_POST['kirim_perpanjangan']) || isset($_POST['kirim_perbaikan_pp'])){
+        try {
+            if(isset($_POST['kirim_perpanjangan'])){
+                [$ppid,$event]=pp_submit($koneksi,$id_user,$_POST,$_FILES);
+                pp_wa($koneksi,$ppid);
+                $msg='Permohonan perpanjangan berhasil dikirim.';
+                // Pertahankan catatan aktivitas dashboard tanpa membatalkan permohonan jika log gagal.
+                try{
+                    $ket='Mengajukan Perpanjangan Masa Aktif';
+                    $target="index.php?menu=permohonan&kategori=perpanjangan&proses_id=$ppid";
+                    $jenis='Permohonan Perpanjangan';
+                    $st=mysqli_prepare($koneksi,"INSERT INTO log_aktivitas(id_fasyankes,jenis_aktivitas,keterangan,target_url,ref_id,created_at) VALUES(?,?,?,?,?,NOW())");
+                    mysqli_stmt_bind_param($st,'isssi',$id_faskes,$jenis,$ket,$target,$ppid);mysqli_stmt_execute($st);
+                }catch(Throwable $e){error_log('SI-EPIC: log perpanjangan gagal.');}
+            }else{
+                $ppid=(int)($_POST['pp_id']??0);
+                $event=pp_repair($koneksi,$id_user,$_POST,$_FILES['berkas_perbaikan']??[]);
+                pp_wa($koneksi,$ppid,true);
+                $msg='Seluruh berkas perbaikan berhasil dikirim. Mohon menunggu pemeriksaan Admin.';
+            }
+            try{$ok=pp_mail($koneksi,$event);}catch(Throwable $e){$ok=false;}
+            $feedback=$msg.($ok?' Email pemberitahuan dikirim.':' Status tersimpan meskipun email belum terkirim.');
+            $pesan_notif='<div class="alert-success">'.epic_h($feedback).'</div>';
+            if(!headers_sent()){$_SESSION['pp_user_flash']=$feedback;header('Location: index.php?menu=permohonan&kategori=perpanjangan&proses_id='.$ppid.'#pp_detail',true,303);exit;}
+        }catch(Throwable $e){$pesan_notif='<div class="alert-error">'.epic_h($e instanceof mysqli_sql_exception?'Gagal menyimpan permohonan. Silakan coba lagi.':$e->getMessage()).'</div>';}
     }
 }
 
@@ -467,27 +456,7 @@ $status_terakhir = $latest_upd['status_verifikasi'] ?? '';
     </div>
 
 <?php elseif ($kategori == 'perpanjangan'): ?>
-    <!-- KATEGORI 1: PERMOHONAN PERPANJANGAN MASA AKTIF -->
-    <a href="index.php?menu=permohonan" class="btn-action" style="background: #ff5252; padding: 8px 15px; border-radius: 6px; margin-bottom: 20px; display: inline-block; text-decoration: none; color: white; font-weight: bold;">&larr; Kembali ke Pilihan Layanan</a>
-    
-    <div class="card-box">
-        <h3 style="margin-bottom: 20px; color: var(--color-orange);">Formulir Permohonan Perpanjangan Masa Aktif</h3>
-        <form class="form-permohonan-rapih" action="index.php?menu=permohonan&kategori=perpanjangan" method="POST" enctype="multipart/form-data">
-            <div class="form-group">
-                <label>Nomor Surat Permohonan *</label>
-                <input type="text" name="nomor_surat" required placeholder="Contoh: 015/RS-SEHAT/V/2026">
-            </div>
-            <div class="form-group">
-                <label>Unggah Surat Permohonan Perpanjangan (PDF / Gambar) *</label>
-                <input type="file" name="file_surat" accept=".pdf,image/*" required>
-            </div>
-            <div class="form-group" style="margin-bottom: 24px;">
-                <label>Unggah Berkas Lampiran Pendukung (PDF / ZIP / Gambar) *</label>
-                <input type="file" name="file_lampiran" accept=".pdf,.zip,.rar,image/*" required>
-            </div>
-            <button type="submit" name="kirim_perpanjangan" class="btn-submit" style="background: var(--color-orange); border: none; padding: 12px 24px; color: white; border-radius: 6px; font-weight: bold; cursor: pointer;">Kirim Permohonan Perpanjangan</button>
-        </form>
-    </div>
+    <?php require __DIR__.'/menu_perpanjangan.php'; ?>
 
 <?php elseif ($kategori == 'stok'): ?>
     <!-- KATEGORI 3: UPDATE HARIAN STOK ICV -->

@@ -6,6 +6,16 @@ require __DIR__.'/config/koneksi.php';
 require_once __DIR__.'/config/izin_perbaikan.php';
 
 $resi = is_string($_GET['resi']??null) ? trim($_GET['resi']) : '';
+if (preg_match('/^PP-(?:[A-F0-9]{16}|[0-9]+)$/iD',$resi) && $_SERVER['REQUEST_METHOD']==='GET') {
+    if (($_SESSION['role']??'')==='fasyankes' && !empty($_SESSION['id_user'])) {
+        header('Location: dashboard_fasyankes/index.php?menu=permohonan&kategori=perpanjangan&tracking='.rawurlencode(strtoupper($resi)),true,303);
+        exit;
+    }
+    // Perpanjangan terkait akun; informasi dan dokumen hanya tersedia setelah login.
+    $_SESSION['pp_tracking_after_login']=strtoupper($resi);
+    header('Location: auth/login.php',true,303);
+    exit;
+}
 $data_pengajuan = null;
 $not_found = false;
 $pesan_perbaikan = '';

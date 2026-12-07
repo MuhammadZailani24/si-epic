@@ -173,7 +173,7 @@ if ($cek_tbl_perp && mysqli_num_rows($cek_tbl_perp) > 0) {
         FROM permohonan_perpanjangan p
         INNER JOIN fasyankes f ON p.id_fasyankes = f.id_fasyankes
         INNER JOIN users usr ON f.id_user = usr.id_user
-        WHERE LOWER(TRIM(p.status_permohonan)) IN ('menunggu', 'pending', 'diproses')
+        WHERE LOWER(TRIM(COALESCE(p.status_permohonan,''))) IN ('','menunggu','pending','diproses','menunggu_jadwal','menunggu_verifikasi','perbaikan_dikirim')
     ");
     $jml_pending_perpanjangan = ($q_count_perp) ? intval(mysqli_fetch_assoc($q_count_perp)['total']) : 0;
 }
@@ -254,56 +254,7 @@ if ($cek_tbl_perp && mysqli_num_rows($cek_tbl_perp) > 0) {
     </div>
 
 <?php elseif ($kategori == 'perpanjangan'): ?>
-    <!-- DATA PERPANJANGAN IZIN -->
-    <a href="index.php?menu=permohonan" class="btn-action" style="background: #ff5252; padding: 8px 15px; border-radius: 6px; margin-bottom: 20px; display: inline-block;">&larr; Kembali</a>
-    <div class="card-box">
-        <h3 style="margin-bottom: 15px;">Daftar Pengajuan Perpanjangan Masa Aktif</h3>
-        <div class="table-responsive">
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="background: #f8f9fa;">
-                        <th style="padding: 10px; border-bottom: 2px solid #ddd; text-align: left;">Tgl Pengajuan</th>
-                        <th style="padding: 10px; border-bottom: 2px solid #ddd; text-align: left;">Nama Fasyankes</th>
-                        <th style="padding: 10px; border-bottom: 2px solid #ddd; text-align: left;">No Surat</th>
-                        <th style="padding: 10px; border-bottom: 2px solid #ddd; text-align: left;">Berkas</th>
-                        <th style="padding: 10px; border-bottom: 2px solid #ddd; text-align: center;">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php 
-                    $q = mysqli_query($koneksi, "
-                        SELECT p.*, f.nama_fasyankes 
-                        FROM permohonan_perpanjangan p 
-                        INNER JOIN fasyankes f ON p.id_fasyankes = f.id_fasyankes 
-                        INNER JOIN users usr ON f.id_user = usr.id_user
-                        ORDER BY p.created_at DESC
-                    ");
-                    $shown_focus = false;
-                    if ($q && mysqli_num_rows($q) > 0):
-                        while ($d = mysqli_fetch_assoc($q)): 
-                            $is_hl = ($highlight_id > 0 && intval($d['id_permohonan'] ?? 0) === $highlight_id) || ($highlight_id === 0 && $faskes_focus > 0 && intval($d['id_fasyankes']) === $faskes_focus && !$shown_focus);
-                            if ($is_hl) $shown_focus = true;
-                        ?>
-                        <tr <?php echo $is_hl ? 'style="background: rgba(245, 158, 11, 0.14);"' : ''; ?>>
-                            <td style="padding: 10px; border-bottom: 1px solid #eee;"><?php echo date('d M Y, H:i', strtotime($d['created_at'])); ?></td>
-                            <td style="padding: 10px; border-bottom: 1px solid #eee;"><b><?php echo htmlspecialchars($d['nama_fasyankes']); ?></b></td>
-                            <td style="padding: 10px; border-bottom: 1px solid #eee;"><?php echo htmlspecialchars($d['nomor_surat']); ?></td>
-                            <td style="padding: 10px; border-bottom: 1px solid #eee; font-size: 12px;">
-                                <a href="../uploads/permohonan/<?php echo rawurlencode($d['file_surat']); ?>" target="_blank" style="color: var(--color-teal); font-weight: bold; display: block;">👀 Surat</a>
-                                <a href="../uploads/permohonan/<?php echo rawurlencode($d['file_lampiran']); ?>" target="_blank" style="color: var(--color-orange); font-weight: bold;">👀 Lampiran</a>
-                            </td>
-                            <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;"><span class="badge-pending"><?php echo htmlspecialchars($d['status_permohonan']); ?></span></td>
-                        </tr>
-                        <?php endwhile; ?>
-                    <?php else: ?>
-                        <tr>
-                            <td colspan="5" style="padding: 25px; text-align: center; color: #64748b;">Belum ada pengajuan perpanjangan masa aktif dari Fasyankes.</td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
+    <?php require __DIR__.'/menu_perpanjangan.php'; ?>
 
 <?php elseif ($kategori == 'stok'): ?>
     <!-- DATA STOK ICV HARIAN -->
