@@ -56,6 +56,11 @@ if ($query && mysqli_num_rows($query) > 0) {
                         mysqli_query($koneksi, "UPDATE fasyankes SET status_aktif = '".epic_status_nonaktif($koneksi)."' WHERE id_fasyankes = '$id_f' AND status_aktif='aktif' AND masa_berlaku_izin < CURDATE()");
                     }
                 }
+            } else {
+                // Akun parsial dari kegagalan versi lama tidak mempunyai profil klinik.
+                unset($_SESSION['id_user'], $_SESSION['username'], $_SESSION['role'], $_SESSION['status_akun'], $_SESSION['izin_habis']);
+                header("Location: login.php?pesan=profil_belum_lengkap");
+                exit;
             }
         }
         

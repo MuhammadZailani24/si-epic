@@ -152,7 +152,7 @@ include __DIR__.'/includes/header_landing.php';
         <!-- KOTAK WARNING / PERINGATAN YANG MENCOLOK DI BAGIAN BAWAH -->
         <div style="margin-top: 25px; background: rgba(239, 68, 68, 0.1); border: 2px solid #ef4444; padding: 15px; border-radius: 8px; text-align: center;">
             <p style="margin: 0; font-size: 13.5px; color: #b91c1c; font-weight: 700; line-height: 1.6;">
-                ⚠️ Pengajuan Izin Memerlukan Proses 3 Hari Kerja. Jika Memerlukan Cepat Bisa Menghubungi Admin Di 085166623903
+                ⚠️ Pengajuan Izin Memerlukan Proses Beberapa Hari Kerja Hingga 14 Hari Kerja. Jika Memerlukan Cepat Bisa Menghubungi Nomor Admin Di Dashboard Utama
             </p>
         </div>
 

@@ -14,15 +14,8 @@ $js_notif = "";
 // =========================================================================
 // AUTO-PATCH DATABASE: Kolom verifikator, alasan blokir, email, & update_data
 // =========================================================================
-$cek_col = mysqli_query($koneksi, "SHOW COLUMNS FROM fasyankes LIKE 'masa_berlaku_izin'");
-if (mysqli_num_rows($cek_col) == 0) {
-    mysqli_query($koneksi, "ALTER TABLE fasyankes ADD masa_berlaku_izin DATE NULL AFTER no_surat_izin");
-}
-
-$cek_col_email = mysqli_query($koneksi, "SHOW COLUMNS FROM fasyankes LIKE 'email'");
-if (mysqli_num_rows($cek_col_email) == 0) {
-    mysqli_query($koneksi, "ALTER TABLE fasyankes ADD email VARCHAR(150) NULL AFTER nama_pimpinan");
-}
+require_once __DIR__.'/../config/akun_fasyankes.php';
+epic_akun_schema($koneksi);
 
 $cek_col_user = mysqli_query($koneksi, "SHOW COLUMNS FROM users LIKE 'dibuat_oleh'");
 if (mysqli_num_rows($cek_col_user) == 0) {
@@ -223,9 +216,14 @@ if (isset($_POST['simpan_edit_data_faskes'])) {
     $raw_tgl_izin_bkk     = trim($_POST['tgl_berlaku_izin_bkk'] ?? '');
     $raw_tgl_apotik       = trim($_POST['masa_berlaku_kerjasama_apotik'] ?? '');
 
+    require_once __DIR__.'/../config/akun_fasyankes.php';
+    $kolom_tanggal_edit = epic_akun_columns($koneksi,'fasyankes');
+    $tanggal_edit_valid = ($masa_izin_b === '' && (!isset($kolom_tanggal_edit['masa_kadaluarsa_izin']) || ($kolom_tanggal_edit['masa_kadaluarsa_izin']['Null'] ?? '') === 'YES')) || (epic_tanggal_valid($masa_izin_b) && $masa_izin_b >= '1000-01-01');
     $u_esc = mysqli_real_escape_string($koneksi, $username_baru);
     $cek_u_dup = mysqli_query($koneksi, "SELECT id_user FROM users WHERE username = '$u_esc' AND id_user != '$id_user_edit'");
-    if ($cek_u_dup && mysqli_num_rows($cek_u_dup) > 0) {
+    if (!$tanggal_edit_valid) {
+        $js_notif = "showToast('❌ Masukkan tanggal masa berlaku izin yang valid sebelum menyimpan.', true);";
+    } elseif ($cek_u_dup && mysqli_num_rows($cek_u_dup) > 0) {
         $js_notif = "showToast('❌ Username sudah digunakan akun lain!', true);";
     } else {
         mysqli_query($koneksi, "UPDATE users SET username = '$u_esc' WHERE id_user = '$id_user_edit'");
@@ -239,6 +237,7 @@ if (isset($_POST['simpan_edit_data_faskes'])) {
         $nf_sql   = mysqli_real_escape_string($koneksi, $nama_faskes_b);
         $em_sql   = mysqli_real_escape_string($koneksi, $raw_email_klinik);
         $ni_sql   = mysqli_real_escape_string($koneksi, $no_izin_b);
+        if (in_array($status_aktif_b, ['nonaktif','tidak_aktif'], true)) $status_aktif_b = epic_status_nonaktif($koneksi);
         $sa_sql   = mysqli_real_escape_string($koneksi, $status_aktif_b);
         $pm_sql   = mysqli_real_escape_string($koneksi, $raw_nama_pimpinan);
         $al_sql   = mysqli_real_escape_string($koneksi, $raw_alamat_lengkap);
@@ -252,6 +251,9 @@ if (isset($_POST['simpan_edit_data_faskes'])) {
             "status_aktif = '$sa_sql'",
             "nama_pimpinan = '$pm_sql'"
         ];
+        if (in_array('masa_kadaluarsa_izin', $faskes_cols)) {
+            $f_upd[] = "masa_kadaluarsa_izin = $mi_sql";
+        }
         if (in_array('email', $faskes_cols)) {
             $f_upd[] = "email = '$em_sql'";
         }
@@ -763,30 +765,20 @@ if (isset($_POST['ubah_role_pegawai'])) {
 // PROSES TAMBAH FASYANKES MANUAL
 // =========================================================================
 if (isset($_POST['tambah_faskes'])) {
-    $username = trim($_POST['username']);
-    $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-    $nama_fasyankes = mysqli_real_escape_string($koneksi, $_POST['nama_fasyankes']);
-    $email_faskes = mysqli_real_escape_string($koneksi, trim($_POST['email']));
-    $id_kab = intval($_POST['id_kabupaten']);
-    $no_izin = mysqli_real_escape_string($koneksi, $_POST['no_surat_izin']);
-    $masa_berlaku = $_POST['masa_berlaku'];
-
-    $cek = mysqli_query($koneksi, "SELECT id_user FROM users WHERE username = '$username'");
-    if (mysqli_num_rows($cek) > 0) {
-        $js_notif = "showToast('❌ Username Fasyankes sudah digunakan!', true);";
-    } else {
-        $stmt_u = mysqli_prepare($koneksi, "INSERT INTO users (username, password, role, status_akun, dibuat_oleh) VALUES (?, ?, 'fasyankes', 'aktif', ?)");
-        mysqli_stmt_bind_param($stmt_u, "sss", $username, $password, $current_admin);
-        mysqli_stmt_execute($stmt_u);
-        $id_user_baru = mysqli_insert_id($koneksi);
-        mysqli_stmt_close($stmt_u);
-        
-        $stmt_f = mysqli_prepare($koneksi, "INSERT INTO fasyankes (id_user, nama_fasyankes, email, id_kabupaten, no_surat_izin, masa_berlaku_izin, status_aktif, dibuat_oleh) VALUES (?, ?, ?, ?, ?, ?, 'aktif', ?)");
-        mysqli_stmt_bind_param($stmt_f, "ississs", $id_user_baru, $nama_fasyankes, $email_faskes, $id_kab, $no_izin, $masa_berlaku, $current_admin);
-        mysqli_stmt_execute($stmt_f);
-        mysqli_stmt_close($stmt_f);
-        
-        $js_notif = "showToast('✅ Akun Fasyankes manual berhasil dibuat!', false);";
+    require_once __DIR__.'/../config/akun_fasyankes.php';
+    try {
+        if (!$is_super_admin) throw new EpicAkunException('Akses tidak diizinkan.');
+        epic_cek_csrf();
+        $data_akun = $_POST;
+        $data_akun['masa_berlaku_izin'] = $_POST['masa_berlaku'] ?? '';
+        $hasil_akun = epic_akun_buat($koneksi, $data_akun, 'manual', $current_admin, ($_POST['pulihkan_akun'] ?? '') === '1');
+        $pesan_akun = $hasil_akun['recovered'] ? '✅ Akun Fasyankes yang gagal sebelumnya berhasil dipulihkan!' : '✅ Akun Fasyankes manual berhasil dibuat!';
+        $js_notif = "showToast(".json_encode($pesan_akun, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).", false);";
+    } catch (Throwable $e) {
+        // Jangan tampilkan stack trace, SQL atau data pribadi pada dashboard NAS.
+        $pesan_akun = $e instanceof EpicAkunException ? $e->getMessage() : 'Pembuatan akun gagal. Tidak ada akun baru yang disimpan. Silakan coba lagi atau hubungi pengelola server.';
+        if (!($e instanceof EpicAkunException)) error_log('SI-EPIC V8: gagal membuat akun fasyankes ('.get_class($e).' / '.(int)$e->getCode().').');
+        $js_notif = "showToast(".json_encode($pesan_akun, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).", true);";
     }
 }
 
@@ -1182,7 +1174,7 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
     $query_admin = mysqli_query($koneksi, "SELECT * FROM users WHERE role IN ('super_admin', 'admin', 'arsiparis') ORDER BY FIELD(role, 'super_admin', 'admin', 'arsiparis'), username ASC");
 
     $query_faskes = mysqli_query($koneksi, "
-        SELECT u.*, f.nama_fasyankes, f.email, f.status_aktif, f.masa_berlaku_izin, k.nama_kabupaten, 
+        SELECT u.*, f.id_fasyankes AS profil_id, f.nama_fasyankes, f.email, f.status_aktif, f.masa_berlaku_izin, k.nama_kabupaten, 
                COALESCE(f.dibuat_oleh, u.dibuat_oleh, 'Sistem / Mandiri') as verifikator 
         FROM users u 
         LEFT JOIN fasyankes f ON u.id_user = f.id_user 
@@ -1313,11 +1305,12 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
 
         <div class="card-box" style="margin-bottom: 0; border-top: 4px solid var(--color-orange);">
             <h3 style="margin-bottom: 15px; color: var(--color-orange);">+ Buat Akun Fasyankes Manual</h3>
-            <form action="index.php?menu=atur_pengguna" method="POST">
+            <form id="form-akun-fasyankes" action="index.php?menu=atur_pengguna" method="POST">
+                <input type="hidden" name="csrf" value="<?=epic_h(epic_csrf())?>">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
                     <div class="form-group-admin">
                         <label>Username Login</label>
-                        <input type="text" name="username" required placeholder="Misal: klinik_sehat">
+                        <input type="text" name="username" id="manualUsername" required maxlength="50" placeholder="Misal: klinik_sehat">
                     </div>
                     <div class="form-group-admin">
                         <label>Password Login</label>
@@ -1325,11 +1318,11 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
                     </div>
                     <div class="form-group-admin">
                         <label>Nama Instansi / Klinik</label>
-                        <input type="text" name="nama_fasyankes" required placeholder="Klinik Pratama Sehat">
+                        <input type="text" name="nama_fasyankes" required maxlength="150" placeholder="Klinik Pratama Sehat">
                     </div>
                     <div class="form-group-admin">
                         <label>Email / Gmail Klinik</label>
-                        <input type="email" name="email" required placeholder="kliniksehat@gmail.com">
+                        <input type="email" name="email" required maxlength="150" placeholder="kliniksehat@gmail.com">
                     </div>
                     <div class="form-group-admin">
                         <label>Pilih Wilayah</label>
@@ -1341,14 +1334,22 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
                         </select>
                     </div>
                     <div class="form-group-admin">
-                        <label>Masa Kadaluarsa Izin</label>
+                        <label>Masa Berlaku Izin (hari terakhir aktif)</label>
                         <input type="date" name="masa_berlaku" required>
                     </div>
                     <div class="form-group-admin" style="grid-column: span 2;">
+                        <label>Nama Pimpinan / Penanggung Jawab (Opsional)</label>
+                        <input type="text" name="nama_pimpinan" maxlength="150" placeholder="Nama pimpinan klinik">
+                    </div>
+                    <div class="form-group-admin" style="grid-column: span 2;">
                         <label>No Surat Izin (Opsional)</label>
-                        <input type="text" name="no_surat_izin" placeholder="Nomor izin operasional...">
+                        <input type="text" name="no_surat_izin" maxlength="100" placeholder="Nomor izin operasional...">
                     </div>
                 </div>
+                <label style="display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.5;margin:10px 0 14px;color:var(--text-muted);">
+                    <input type="checkbox" name="pulihkan_akun" value="1" style="width:auto;margin-top:3px;">
+                    <span>Pulihkan username lama hanya jika akun klinik gagal dibuat sebelumnya (belum memiliki profil). Password akan diganti dengan password yang diisi di atas. Akun yang sudah memiliki profil tidak akan diubah.</span>
+                </label>
                 <button type="submit" name="tambah_faskes" class="btn-submit-admin" style="background-color: var(--color-orange); width: 100%;">Buat Akun Fasyankes</button>
             </form>
         </div>
@@ -1478,7 +1479,9 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
                             ?>
                         </td>
                         <td>
-                            <?php if ($f['status_aktif'] === 'aktif'): ?>
+                            <?php if (empty($f['profil_id'])): ?>
+                                <span class="badge-pending">PROFIL BELUM LENGKAP</span>
+                            <?php elseif ($f['status_aktif'] === 'aktif'): ?>
                                 <span class="badge-aktif">AKTIF</span>
                             <?php elseif ($f['status_aktif'] === 'menunggu_verifikasi'): ?>
                                 <span class="badge-pending">MENUNGGU</span>
@@ -1497,7 +1500,11 @@ $q_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_kabu
                         </td>
                         <td>
                             <div class="aksi-grid-2x2">
+                                <?php if (empty($f['profil_id'])): ?>
+                                    <a href="#form-akun-fasyankes" class="btn-aksi" style="background:#0d9488;color:white;" data-username="<?=epic_h($f['username'])?>" onclick="document.getElementById('manualUsername').value=this.dataset.username;">Lengkapi Profil</a>
+                                <?php else: ?>
                                 <a href="index.php?menu=atur_pengguna&edit_faskes=<?php echo $f['id_user']; ?>" class="btn-aksi" style="background: #0d9488; color: white; border: none; cursor: pointer;">Edit Data</a>
+                                <?php endif; ?>
                                 <button type="button" onclick="openResetModal(<?php echo $f['id_user']; ?>, '<?php echo htmlspecialchars($f['username'], ENT_QUOTES); ?>')" class="btn-aksi" style="background: var(--color-cyan); color: white; border: none; cursor: pointer;">Reset Sandi</button>
                                 <?php if ($f['status_akun'] === 'aktif'): ?>
                                     <button type="button" onclick="openBekukanModal(<?php echo $f['id_user']; ?>, '<?php echo htmlspecialchars($f['username'], ENT_QUOTES); ?>')" class="btn-aksi" style="background: #ff9800; color: white; border: none; cursor: pointer;">Bekukan</button>

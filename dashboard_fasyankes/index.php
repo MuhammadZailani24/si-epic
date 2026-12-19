@@ -18,6 +18,12 @@ $q_profil = mysqli_query($koneksi, "SELECT f.*, k.nama_kabupaten, u.status_akun,
                                     JOIN users u ON f.id_user = u.id_user 
                                     WHERE f.id_user = '$id_user' LIMIT 1");
 $faskes = ($q_profil && mysqli_num_rows($q_profil) > 0) ? mysqli_fetch_assoc($q_profil) : [];
+if (!$faskes) {
+    unset($_SESSION['id_user'], $_SESSION['username'], $_SESSION['role'], $_SESSION['status_akun'], $_SESSION['izin_habis']);
+    header("Location: ../auth/login.php?pesan=profil_belum_lengkap");
+    exit;
+}
+
 
 $status_akun   = $faskes['status_akun'] ?? 'aktif';
 $alasan_blokir = trim($faskes['alasan_blokir'] ?? '');

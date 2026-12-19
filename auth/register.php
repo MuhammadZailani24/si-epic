@@ -65,6 +65,8 @@ $query_kab = mysqli_query($koneksi, "SELECT * FROM kabupaten_kota ORDER BY nama_
             <?php if(isset($_GET['pesan'])): ?>
                 <?php if($_GET['pesan'] == 'username_sudah_ada'): ?>
                     <div class="alert-error" style="background-color: #ffebee; color: #c62828; padding: 12px; border-radius: 8px; font-size: 14px; text-align: center; margin-bottom: 20px; font-weight: 600;">Username sudah digunakan, silakan pilih username lain!</div>
+                <?php elseif($_GET['pesan'] == 'gagal_validasi'): ?>
+                    <div class="alert-error" style="background-color:#ffebee;color:#c62828;padding:12px;border-radius:8px;font-size:14px;text-align:center;">Periksa kembali seluruh kolom pendaftaran, email, dan wilayah. Password maksimal 72 byte.</div>
                 <?php elseif($_GET['pesan'] == 'gagal'): ?>
                     <div class="alert-error" style="background-color: #ffebee; color: #c62828; padding: 12px; border-radius: 8px; font-size: 14px; text-align: center; margin-bottom: 20px; font-weight: 600;">Terjadi kesalahan sistem saat mendaftar.</div>
                 <?php elseif($_GET['pesan'] == 'izin_tidak_valid'): ?>

@@ -1,26 +1,18 @@
 <?php
 include __DIR__ . '/../config/koneksi.php';
-include_once __DIR__ . '/../config/wa_fonnte.php';
+require_once __DIR__ . '/../config/akun_fasyankes.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Input dari form
-    $no_surat_izin = trim($_POST['no_surat_izin']);
-    $nama_pimpinan = trim($_POST['nama_pimpinan']);
-    $id_kabupaten  = filter_var($_POST['id_kabupaten'], FILTER_VALIDATE_INT);
-    $username      = trim($_POST['username']);
-    $password_raw  = $_POST['password'];
-
-    if (empty($no_surat_izin) || empty($username) || empty($password_raw) || !$id_kabupaten) {
+    try {
+    // Validasi input dasar; identitas klinik, email dan tanggal izin tetap dari database.
+    $no_surat_izin = epic_akun_post($_POST,'no_surat_izin');
+    $nama_pimpinan = epic_akun_post($_POST,'nama_pimpinan');
+    $id_kabupaten = filter_var($_POST['id_kabupaten'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    $username = epic_akun_post($_POST,'username');
+    $password_raw = $_POST['password'] ?? '';
+    if ($no_surat_izin === '' || $nama_pimpinan === '' || $username === '' || !is_string($password_raw) || $password_raw === '' || !$id_kabupaten) {
         header("Location: register.php?pesan=gagal_validasi");
         exit;
-    }
-
-    // =========================================================================
-    // AUTO-PATCH: Pastikan tabel fasyankes memiliki kolom 'email'
-    // =========================================================================
-    $cek_col_faskes = mysqli_query($koneksi, "SHOW COLUMNS FROM fasyankes LIKE 'email'");
-    if ($cek_col_faskes && mysqli_num_rows($cek_col_faskes) == 0) {
-        mysqli_query($koneksi, "ALTER TABLE fasyankes ADD COLUMN email VARCHAR(150) NULL AFTER nama_pimpinan");
     }
 
     // =========================================================================
@@ -61,40 +53,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($stmt_kab);
     }
 
-    // =========================================================================
-    // CEK USERNAME GANDA
-    // =========================================================================
-    $stmt_check = mysqli_prepare($koneksi, "SELECT id_user FROM users WHERE username = ?");
-    mysqli_stmt_bind_param($stmt_check, "s", $username);
-    mysqli_stmt_execute($stmt_check);
-    mysqli_stmt_store_result($stmt_check);
-
-    if (mysqli_stmt_num_rows($stmt_check) > 0) {
-        header("Location: register.php?pesan=username_sudah_ada");
-        exit;
-    }
-    mysqli_stmt_close($stmt_check);
-
-    $password_hashed = password_hash($password_raw, PASSWORD_DEFAULT);
-
-    // =========================================================================
-    // EKSEKUSI PENYIMPANAN
-    // =========================================================================
-    mysqli_begin_transaction($koneksi);
-    try {
-        $stmt_user = mysqli_prepare($koneksi, "INSERT INTO users (username, password, role, status_akun) VALUES (?, ?, 'fasyankes', 'aktif')");
-        mysqli_stmt_bind_param($stmt_user, "ss", $username, $password_hashed);
-        mysqli_stmt_execute($stmt_user);
-        $id_user_baru = mysqli_insert_id($koneksi);
-        mysqli_stmt_close($stmt_user);
-
-        // Simpan Data Profil Fasyankes beserta email
-        $stmt_faskes = mysqli_prepare($koneksi, "INSERT INTO fasyankes (id_user, id_kabupaten, nama_fasyankes, nama_pimpinan, email, no_surat_izin, masa_berlaku_izin, status_aktif) VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu_verifikasi')");
-        mysqli_stmt_bind_param($stmt_faskes, "iisssss", $id_user_baru, $id_kabupaten, $nama_fasyankes, $nama_pimpinan, $email_fasyankes, $no_surat_izin, $masa_berlaku_izin);
-        mysqli_stmt_execute($stmt_faskes);
-        mysqli_stmt_close($stmt_faskes);
-
-        mysqli_commit($koneksi);
+    // Satu transaksi yang sama dengan pembuatan manual, termasuk sinkronisasi tanggal legacy NAS.
+    epic_akun_buat($koneksi, [
+        'username'=>$username, 'password'=>$password_raw, 'nama_fasyankes'=>$nama_fasyankes,
+        'nama_pimpinan'=>$nama_pimpinan, 'email'=>$email_fasyankes, 'id_kabupaten'=>$id_kabupaten,
+        'no_surat_izin'=>$no_surat_izin, 'masa_berlaku_izin'=>$masa_berlaku_izin
+    ], 'mandiri');
 
         // =====================================================================
         // KIRIM NOTIFIKASI WA KE GRUP PETUGAS (FONNTE ANTI-SPAM)
@@ -112,16 +76,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   . "Waktu Daftar : {$jam_wita}\n\n"
                   . "Mohon petugas segera melakukan verifikasi & aktivasi akun melalui Dashboard Admin.";
 
-        if (function_exists('kirimNotifWAGrup')) {
-            kirimNotifWAGrup($pesan_wa);
+        // Kegagalan WhatsApp tidak mengubah hasil pendaftaran yang sudah committed.
+        try {
+            require_once __DIR__ . '/../config/wa_fonnte.php';
+            if (function_exists('kirimNotifWAGrup')) kirimNotifWAGrup($pesan_wa);
+        } catch (Throwable $e) {
+            error_log('SI-EPIC V8: notifikasi WA registrasi gagal.');
         }
 
         header("Location: login.php?pesan=registrasi_berhasil");
         exit;
 
-    } catch (Exception $e) {
-        mysqli_rollback($koneksi);
-        header("Location: register.php?pesan=gagal");
+    } catch (Throwable $e) {
+        $reason = $e instanceof EpicAkunException ? $e->reason() : '';
+        if (!($e instanceof EpicAkunException)) error_log('SI-EPIC V8: registrasi gagal ('.get_class($e).' / '.(int)$e->getCode().').');
+        $pesan = in_array($reason,['duplicate','orphan'],true) ? 'username_sudah_ada' : ($reason==='date' ? 'izin_tidak_valid' : ($reason==='validation' ? 'gagal_validasi' : 'gagal'));
+        header("Location: register.php?pesan=".$pesan);
         exit;
     }
 } else {

@@ -275,6 +275,8 @@ if (isset($_SESSION['role'])) {
             <?php if($_GET['pesan'] == 'gagal'): ?>
                 <div class="alert-error">Username atau Password salah!</div>
 
+            <?php elseif($_GET['pesan'] == 'profil_belum_lengkap'): ?>
+                <div class="alert-error">Profil klinik belum terbentuk. Hubungi Superadmin untuk melengkapi pemulihan akun.</div>
             <?php elseif($_GET['pesan'] == 'captcha_salah'): ?>
                 <div class="alert-error">Kode Captcha Bahasa Banjar salah! Silakan ketik ulang kata pada gambar.</div>
                 
